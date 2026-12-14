@@ -1,5 +1,7 @@
 import './style.css'
 import { View } from './view.js'
+import { Director } from './director.js'
+import { duration, introLength, tween } from './shots.js'
 import { Sound } from './sound.js'
 import {
   chapter,
@@ -24,6 +26,7 @@ const $ = (s) => document.querySelector(s),
   hud = $('#hud'),
   act = $('#act')
 const glyph = {
+  reel: '<path d="M5 8a8 8 0 1 1-1 6M5 3v5h5"/><path d="m10 9 5 3-5 3z"/>',
   audio:
     '<path d="M11 5 6 9H3v6h3l5 4zM15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/>',
   mute: '<path d="M11 5 6 9H3v6h3l5 4zM16 10l5 5m0-5-5 5"/>',
@@ -177,6 +180,7 @@ function title() {
   show(
     'title',
     '<div class="main"><div class="tools">' +
+      btn('reel', ico('reel') + ' 重播片頭', 'rerun') +
       icon('audio', opts.volume ? 'audio' : 'mute', '切換音效') +
       icon('settings', 'settings', '遊戲設定') +
       (document.fullscreenEnabled ? icon('full', 'expand', '全螢幕') : '') +
@@ -291,92 +295,111 @@ function archive() {
     'title',
   )
 }
-const clips = [
-  [0, 'tea'],
-  [4, 'temple'],
-  [14, 'mother'],
-  [24, 'camera'],
-  [42, 'black'],
-  [46, 'heroine'],
-  [56, 'students'],
-  [68, 'tea'],
-  [91, 'temple'],
-  [96, 'pair'],
-  [100, 'students'],
-  [111, 'elders'],
-  [121, 'pair'],
-  [128, 'window'],
-  [142, 'window'],
-  [145, 'stairs'],
-  [149, 'window'],
-  [155, 'temple'],
-  [165, 'elders'],
-  [170, 'temple'],
-  [187, 'camera'],
-  [200, 'window'],
-  [212, 'camera'],
-  [228, 'stairs'],
-  [230, 'camera'],
-  [238, 'black'],
-  [240, 'window'],
-  [248, 'elders'],
-  [257, 'camera'],
-  [277, 'elders'],
-  [284, 'temple'],
-  [296, 'elders'],
-  [308, 'home'],
-  [316, 'tea'],
-  [326, 'students'],
-  [339, 'camera'],
-  [366, 'temple'],
-  [376, 'mother'],
-  [388, 'window'],
-  [397, 'tea'],
-  [406, 'window'],
-  [419, 'temple'],
-  [427, 'camera'],
-  [432, 'temple'],
-  [438, 'camera'],
-  [451, 'window'],
-  [462, 'black'],
-  [483, 'temple'],
-  [488, 'mother'],
-  [507, 'tea'],
-]
-const art = { black: 'camera' }
+let director,
+  openingTime = 0
+function prepareCinema() {
+  if (director) return true
+  try {
+    view ??= new View($('#world'))
+    director = new Director(view.gl)
+    return true
+  } catch (err) {
+    console.warn('WebGL unavailable', err)
+    return false
+  }
+}
+function opening() {
+  if (!prepareCinema()) return title()
+  openingTime = 0
+  const unlock = !sound.ctx || sound.ctx.state !== 'running'
+  show(
+    'opening',
+    '<section class="opening"><header class="spread"><div class="eyebrow">杉仔坪庄　／　19:42</div>' +
+      btn('toTitle', '跳過片頭') +
+      '</header><div class="reveal"><img src="/listen.svg" alt="聽"><span>第 八 桌</span></div><div class="openFoot">' +
+      btn(
+        'listen',
+        ico(unlock || !opts.volume ? 'mute' : 'audio') +
+          (unlock ? ' 輕觸開啟聲音' : opts.volume ? ' 關閉聲音' : ' 開啟聲音'),
+        'rerun',
+      ) +
+      '<div class="progress"><i></i></div></div></section>',
+  )
+  if (!unlock) sound.note(146, 144, 3, 0.15)
+}
+function exitOpening() {
+  director.stop()
+  title()
+}
+function rollOpening(dt) {
+  const last = openingTime,
+    t = (openingTime += dt)
+  if (t >= introLength) return exitOpening()
+  director.draw({ intro: true, n: 0, t, u: 0 })
+  $('.opening .progress i').style.width = (100 * t) / introLength + '%'
+  $('.reveal').style.opacity =
+    tween(10.34, 11.22, t) * (1 - tween(12.84, 13.59, t))
+  $('.reveal').style.transform =
+    'scale(' + (1 + 0.051 * tween(10, 13.6, t)) + ')'
+  const hits = (sec) => last < sec && t >= sec
+  if (hits(0.31)) sound.tap()
+  if (hits(1.62)) sound.note(296, 288, 2.45, 0.107, 0.36)
+  if (hits(3.61)) {
+    sound.note(96, 48, 2.73, 0.31)
+    sound.note(438, 432, 2.72, 0.123, -0.45)
+  }
+  if (hits(6.26) || hits(6.58)) sound.knock(-0.32)
+  if (hits(7.55)) sound.ghost(0.37, 0.45)
+  if (hits(9.41)) sound.note(1740, 724, 1.42, 0.14, 0.13, 0, true)
+  if (hits(10.39)) sound.note(95, 39, 2.93, 0.42)
+}
 function film(lo, hi, after, label = '紀映禾篇') {
-  cinema = { lo, n: lo, hi, after, label, auto: false, at: 0 }
+  if (!prepareCinema()) {
+    panel(
+      'error',
+      '無法播放 3D 劇情',
+      '<p>請用支援 WebGL 2 的瀏覽器開啟，並確認硬體加速已啟用。</p>' +
+        row(btn('title', '回到主選單')),
+      '瀏覽器提示',
+      null,
+    )
+    return
+  }
+  cinema = { lo, n: lo, hi, after, label, auto: true, elapsed: 0, time: 0 }
   show(
     'film',
     '<div class="cinema"><header class="spread"><span class="eyebrow"></span><div class="inline">' +
-      btn('auto', '自動', 'line') +
-      btn('skip', '跳過', 'line') +
-      '</div></header><div class="say"><b></b><p></p><div class="inline"><div class="progress"><i></i></div><small>輕觸繼續　◇</small></div></div></div>',
-    'tea',
+      btn('auto', '暫停') +
+      btn('skip', '跳過') +
+      '</div></header><img class="filmLogo" src="/listen.svg" alt="聽" hidden><div class="say"><b></b><p></p><div class="inline"><div class="progress"><i></i></div><small>輕觸下一句　◇</small></div></div></div>',
   )
   frame()
+}
+function rollFilm(dt) {
+  const c = cinema
+  if (c.auto) {
+    c.elapsed += dt
+    c.time += dt
+    if (c.elapsed >= c.length) {
+      c.n++
+      return frame()
+    }
+  }
+  if (!c.auto && !c.dirty) return
+  c.dirty = false
+  director.draw({
+    n: c.n,
+    t: c.time,
+    u: c.elapsed / c.length,
+    speaker: c.speaker,
+  })
+  $('.say .progress i').style.width =
+    (100 * (c.n - c.lo + c.elapsed / c.length)) / (c.hi - c.lo + 1) + '%'
 }
 function frame() {
   let c = cinema,
     n = c.n
   if (n > c.hi) return finishFilm()
-  let cut = clips.filter((k) => k[0] <= n).at(-1)[1]
-  screen.style.backgroundImage = 'url(/media/' + (art[cut] || cut) + '.webp)'
-  if (cut === 'mother' || cut === 'heroine') {
-    screen.style.backgroundSize =
-      cut === 'mother' ? 'max(201vw,201vh) auto' : 'max(201vw,151vh) auto'
-    screen.style.backgroundPosition = 'left 35%'
-  } else {
-    screen.style.backgroundSize = ''
-    screen.style.backgroundPosition =
-      cut === 'home' ? '82% center' : cut === 'stairs' ? '50% 24%' : 'center'
-  }
-  screen.style.filter =
-    cut === 'black'
-      ? 'brightness(.1)'
-      : n < 46 || n >= 374
-        ? 'brightness(.8) sepia(.23)'
-        : 'brightness(.83)'
   let text = lines[n],
     parts = text.split('\t'),
     name = parts.length > 1 ? parts.shift() : ''
@@ -397,18 +420,28 @@ function frame() {
   $('.cinema .eyebrow').textContent = c.label
   $('.say b').textContent = name || (/章　/.test(text) ? '聽　／　第八桌' : '')
   $('.say p').textContent = parts.join('')
-  $('.progress i').style.width =
-    (100 * (n - c.lo + 1)) / (c.hi - c.lo + 1) + '%'
-  c.at = performance.now() + 1300 + Math.max(12, text.length) * 108
-  if ([35, 42, 150, 267, 343, 446, 524].includes(n)) {
+  c.speaker = name
+  c.elapsed = 0
+  c.length = duration(text)
+  c.dirty = true
+  $('.filmLogo').hidden = n !== 45
+  if ([16, 70, 154, 190, 218, 232, 246, 264, 434, 437, 440].includes(n))
+    sound.tap()
+  if ([37, 39, 197, 227, 423].includes(n)) sound.note(230, 34, 1.44, 0.47)
+  if ([4, 46, 170, 367, 483, 512].includes(n))
+    sound.note(246, 239, 2.8, 0.17, -0.4)
+  if ([35, 42, 150, 267, 343, 414, 445, 525].includes(n)) {
     sound.knock(0)
     sound.knock(0, 0.32)
+    if ([35, 267, 445].includes(n)) sound.knock(0.39, 1.05)
   }
+  if (n === 527) sound.knock(0.12)
   if ([41, 147, 233, 308, 355].includes(n)) sound.ghost(-0.6)
-  if ([145, 228, 315].includes(n)) scare()
+  if ([145, 228, 315].includes(n)) sound.shock()
 }
 function finishFilm() {
   const c = cinema
+  director.stop()
   cinema = null
   screen.style.filter = ''
   c.after()
@@ -1112,7 +1145,22 @@ function chase(dt) {
   }
 }
 function command(id) {
+  const unlocked = sound.ctx?.state === 'running'
   beginAudio()
+  if (id === 'reel') return opening()
+  if (id === 'toTitle') return exitOpening()
+  if (id === 'listen') {
+    if (unlocked || !opts.volume) {
+      opts.volume = opts.volume ? 0 : 0.68
+      put('options', opts)
+      sound.volume(opts.volume)
+    }
+    $('[data-do="listen"]').innerHTML =
+      ico(opts.volume ? 'audio' : 'mute') +
+      (opts.volume ? ' 關閉聲音' : ' 開啟聲音')
+    sound.note(156, 146, 1.34, 0.17)
+    return
+  }
   if (id === 'title') return title()
   if (id === 'full')
     return (
@@ -1143,8 +1191,8 @@ function command(id) {
   if (id === 'light') return toggle()
   if (id === 'auto') {
     cinema.auto = !cinema.auto
-    cinema.at = performance.now() + 2000
-    $('[data-do="auto"]').textContent = cinema.auto ? '手動' : '自動'
+    cinema.dirty = true
+    $('[data-do="auto"]').textContent = cinema.auto ? '暫停' : '播放'
     return
   }
   if (id === 'skip') return finishFilm()
@@ -1228,6 +1276,8 @@ document.addEventListener('click', (e) => {
     command(b === act ? 'act' : b.dataset.do)
     return
   }
+  if (mode === 'opening' && (!sound.ctx || sound.ctx.state !== 'running'))
+    return command('listen')
   if (mode === 'film' && e.target.closest('.cinema')) command('next')
 })
 overlay.addEventListener('input', (e) => {
@@ -1298,6 +1348,7 @@ for (const type of ['pointerup', 'pointercancel'])
   })
 addEventListener('keydown', (e) => {
   const k = e.code
+  if (mode === 'opening' && k === 'Escape') return command('toTitle')
   if (k === 'Tab' && (mode === 'play' || mode === 'notes')) e.preventDefault()
   if (e.repeat) return
   if (mode === 'play') {
@@ -1322,7 +1373,10 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => {
   keys[e.code] = false
 })
-addEventListener('resize', () => view?.resize())
+addEventListener('resize', () => {
+  view?.resize()
+  if (cinema) cinema.dirty = true
+})
 addEventListener('blur', () => {
   stopMovement()
   if (mode === 'play') pause()
@@ -1336,10 +1390,10 @@ document.addEventListener('visibilitychange', () => {
     }
     pause()
     sound.ctx?.suspend()
-    if (cinema?.auto) {
-      cinema.auto = false
-      $('[data-do="auto"]').textContent = '自動'
-    }
+  } else {
+    prev = performance.now()
+    sound.ctx?.resume().catch(() => {})
+    if (cinema) cinema.dirty = true
   }
 })
 function movement(dt) {
@@ -1391,8 +1445,11 @@ function movement(dt) {
 let prev = performance.now()
 function loop(ms) {
   const dt = Math.min(0.06, (ms - prev) / 1000)
+  const movieDt = Math.min(0.33, Math.max(0, (ms - prev) / 1000))
   prev = ms
-  if (mode === 'film' && cinema?.auto && ms > cinema.at) command('next')
+  if (document.hidden) return requestAnimationFrame(loop)
+  if (mode === 'opening') rollOpening(movieDt)
+  else if (mode === 'film' && cinema) rollFilm(movieDt)
   if (mode === 'play') {
     now += dt
     movement(dt)
@@ -1433,9 +1490,5 @@ function loop(ms) {
   }
   requestAnimationFrame(loop)
 }
-for (const src of ['mother', 'temple', 'stairs', 'pair']) {
-  const i = new Image()
-  i.src = '/media/' + src + '.webp'
-}
-title()
+opening()
 requestAnimationFrame(loop)
