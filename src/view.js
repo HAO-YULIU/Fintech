@@ -1,3 +1,5 @@
+import { actor } from './cast.js'
+import { lights } from './lens.js'
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { layout } from './layout.js'
@@ -796,77 +798,23 @@ export class View {
     const ga = this.ghost
     ga.visible = !!g
     if (g) {
-      ga.position.set(g.x, 0.04 * Math.sin(t * 14), g.z)
+      ga.position.set(g.x, 0, g.z)
       ga.rotation.y = Math.atan2(p.x - g.x, p.z - g.z)
-      ga.userData.head.rotation.z = 0.38 + 0.09 * Math.sin(t * 6)
-      ga.userData.arm.rotation.x = -0.6 - 0.67 * Math.sin(t * 9)
-      ga.children[0].rotation.x = 0.42 * Math.sin(t * 12)
-      ga.children[1].rotation.x = -0.42 * Math.sin(t * 12)
+      const distance = Math.hypot(p.x - g.x, p.z - g.z)
+      const reach = Math.min(1, Math.max(0, (2.9 - distance) / 1.85))
+      lights.key.value.copy(this.cam.position)
+      lights.power.value = torch ? 1.75 : 0.72
+      lights.sun.value = -0.08
+      lights.haze.value.setRGB(0.053, 0.078, 0.091)
+      lights.storm.value = 0
+      lights.clock.value = t
+      ga.userData.rig.pose(t, reach, 315, 'hunt', false, 0)
     }
     this.gl.render(this.scene, this.cam)
   }
 }
 function apparition() {
   const body = new T.Group()
-  function limb(parent, x, y, z, w, h, d, c, rz = 0) {
-    const a = new T.Mesh(
-      new T.SphereGeometry(1, 14, 10),
-      new T.MeshBasicMaterial({ color: c }),
-    )
-    a.scale.set(w, h, d)
-    a.position.set(x, y, z)
-    a.rotation.z = rz
-    parent.add(a)
-    return a
-  }
-  const skin = 0x8c9283,
-    hair = 0x100e10
-  for (let s of [-1, 1])
-    limb(body, s * 0.112, 0.42, 0, 0.13, 0.52, 0.14, 0x211e1a)
-  limb(body, 0, 1.04, 0, 0.29, 0.47, 0.18, 0x9a998b, -0.17)
-  limb(body, 0, 1.36, 0, 0.37, 0.125, 0.158, 0x949183, -0.31)
-  limb(body, 0.33, 1.05, 0.05, 0.079, 0.37, 0.088, skin, 0.05)
-  const arm = new T.Group()
-  body.add(arm)
-  arm.position.set(-0.29, 1.38, 0.09)
-  limb(arm, 0, -0.33, 0.05, 0.081, 0.39, 0.075, skin)
-  for (let i = 0; i < 5; i++)
-    limb(
-      arm,
-      (i - 2) * 0.025,
-      -0.74,
-      0.08,
-      0.014,
-      0.121,
-      0.024,
-      0x8f9786,
-      0.12 * (i - 2),
-    )
-  const head = new T.Group()
-  body.add(head)
-  head.position.set(0.13, 1.6, 0.12)
-  limb(head, 0, 0.03, -0.06, 0.219, 0.295, 0.202, hair)
-  limb(head, 0, -0.02, 0, 0.17, 0.243, 0.181, 0xb6b2a1)
-  for (let s of [-1, 1]) {
-    limb(head, s * 0.069, 0.006, 0.163, 0.052, 0.032, 0.015, 0x281f20, s * 0.22)
-    limb(head, s * 0.069, 0.003, 0.176, 0.028, 0.012, 0.012, 0x777660)
-    limb(head, s * 0.067, 0.002, 0.186, 0.012, 0.014, 0.004, 0x0b0a09)
-    limb(head, s * 0.065, 0.006, 0.191, 0.004, 0.004, 0.003, 0xffffff)
-    for (let j = 0; j < 9; j++)
-      limb(
-        head,
-        (0.12 + j * 0.011) * s,
-        -0.19,
-        0.14 - j * 0.02,
-        0.022,
-        0.36 + (j % 3) * 0.08,
-        0.044,
-        0.12 * s,
-      )
-  }
-  limb(head, 0, -0.046, 0.171, 0.019, 0.05, 0.022, skin)
-  limb(head, 0, -0.133, 0.16, 0.049, 0.059, 0.013, 0x311513)
-  limb(head, 0, -0.132, 0.17, 0.039, 0.049, 0.011, 0x0a0809)
-  body.userData = { arm, head }
+  body.userData.rig = actor(body, '女人', 0)
   return body
 }

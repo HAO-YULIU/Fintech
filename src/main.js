@@ -1,3 +1,6 @@
+import { impact, knocks } from './motion.js'
+import { warmFaces } from './performance.js'
+import { MenuTap } from './controls.js'
 import './style.css'
 import { View } from './view.js'
 import { Director } from './director.js'
@@ -121,7 +124,10 @@ function toast(text, ms = 2500) {
 function beginAudio() {
   sound.start(opts.volume)
 }
+const menuTap = new MenuTap()
+let backgrounded = false
 function stopMovement() {
+  menuTap.reset()
   keys = {}
   finger = look = null
   stick = [0, 0]
@@ -144,8 +150,6 @@ function show(type, html = '', bg) {
   $('#rain').hidden = type !== 'title'
   if (bg) screen.style.backgroundImage = 'url(/media/' + bg + '.webp)'
   $('#damage').classList.toggle('hit', type === 'play' && !!spirit?.hurt)
-  if (type !== 'play' && document.pointerLockElement)
-    document.exitPointerLock?.()
 }
 function panel(
   type,
@@ -311,6 +315,7 @@ function prepareCinema() {
 function opening() {
   if (!prepareCinema()) return title()
   openingTime = 0
+  warmFaces(true)
   const unlock = !sound.ctx || sound.ctx.state !== 'running'
   show(
     'opening',
@@ -348,7 +353,7 @@ function rollOpening(dt) {
     sound.note(96, 48, 2.73, 0.31)
     sound.note(438, 432, 2.72, 0.123, -0.45)
   }
-  if (hits(6.26) || hits(6.58)) sound.knock(-0.32)
+  if (knocks.some((time) => hits(6.6 + time))) sound.knock(-0.32)
   if (hits(7.55)) sound.ghost(0.37, 0.45)
   if (hits(9.41)) sound.note(1740, 724, 1.42, 0.14, 0.13, 0, true)
   if (hits(10.39)) sound.note(95, 39, 2.93, 0.42)
@@ -365,6 +370,7 @@ function film(lo, hi, after, label = '紀映禾篇') {
     )
     return
   }
+  warmFaces(false)
   cinema = { lo, n: lo, hi, after, label, auto: true, elapsed: 0, time: 0 }
   show(
     'film',
@@ -378,6 +384,12 @@ function film(lo, hi, after, label = '紀映禾篇') {
 function rollFilm(dt) {
   const c = cinema
   if (c.auto) {
+    if (
+      [145, 228, 315].includes(c.n) &&
+      c.elapsed < impact * c.length &&
+      c.elapsed + dt >= impact * c.length
+    )
+      sound.shock()
     c.elapsed += dt
     c.time += dt
     if (c.elapsed >= c.length) {
@@ -437,7 +449,6 @@ function frame() {
   }
   if (n === 527) sound.knock(0.12)
   if ([41, 147, 233, 308, 355].includes(n)) sound.ghost(-0.6)
-  if ([145, 228, 315].includes(n)) sound.shock()
 }
 function finishFilm() {
   const c = cinema
@@ -1181,6 +1192,7 @@ function command(id) {
   if (id === 'archive') return archive()
   if (id === 'back') return (resume || title)()
   if (id === 'guide' || id === 'settings') {
+    if (!['title', 'difficulty', 'pause'].includes(mode)) return
     resume =
       mode === 'difficulty' ? newGame : mode === 'pause' ? pauseAgain : title
     return id === 'guide' ? guide() : settings()
@@ -1273,6 +1285,11 @@ function pauseAgain() {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button')
   if (b && !b.disabled) {
+    if (
+      (b.dataset.do === 'pause' || b.dataset.do === 'settings') &&
+      !menuTap.accept(e, b)
+    )
+      return
     command(b === act ? 'act' : b.dataset.do)
     return
   }
@@ -1307,28 +1324,34 @@ function joy(e) {
     'px)'
   $('#joystick').classList.toggle('run', Math.hypot(...stick) > 0.84)
 }
+function wake() {
+  if (!backgrounded || document.hidden) return
+  backgrounded = false
+  prev = performance.now()
+}
 document.addEventListener('pointerdown', (e) => {
-  if (mode !== 'play' || e.target.closest('button')) return
-  if (e.target.closest('#joystick') && finger === null) {
-    finger = e.pointerId
-    joy(e)
-    return
-  }
-  if (
-    e.pointerType === 'mouse' &&
-    document.body.requestPointerLock &&
-    !document.pointerLockElement
-  ) {
+  wake()
+  const b = e.target.closest('button')
+  menuTap.start(e, b, finger !== null || look !== null)
+  if (mode !== 'play' || b || e.button !== 0) return
+  const pad = e.target.closest('#joystick')
+  // Bind drags to their original surface, even when a finger crosses a button.
+  if ((pad && finger !== null) || (!pad && look)) return
+  const owner = pad || document.body
+  if (owner.setPointerCapture) {
     try {
-      document.body.requestPointerLock()?.catch(() => {})
+      owner.setPointerCapture(e.pointerId)
     } catch {}
   }
-  if (!look) look = { id: e.pointerId, x: e.clientX, y: e.clientY }
+  if (pad) {
+    finger = e.pointerId
+    joy(e)
+  } else look = { id: e.pointerId, x: e.clientX, y: e.clientY }
 })
 document.addEventListener('pointermove', (e) => {
+  menuTap.move(e)
   if (mode !== 'play') return
   if (e.pointerId === finger) return joy(e)
-  if (document.pointerLockElement) return aim(e.movementX, e.movementY)
   if (look?.id === e.pointerId) {
     const scale = e.pointerType === 'touch' ? 1.8 : 1
     aim((e.clientX - look.x) * scale, (e.clientY - look.y) * scale)
@@ -1336,8 +1359,18 @@ document.addEventListener('pointermove', (e) => {
     look.y = e.clientY
   }
 })
-for (const type of ['pointerup', 'pointercancel'])
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
   document.addEventListener(type, (e) => {
+    if (type === 'pointerup')
+      menuTap.end(
+        e,
+        document.elementFromPoint(e.clientX, e.clientY)?.closest('button'),
+      )
+    if (
+      type === 'pointercancel' ||
+      (type === 'lostpointercapture' && menuTap.down?.id === e.pointerId)
+    )
+      menuTap.reset()
     if (e.pointerId === finger) {
       finger = null
       stick = [0, 0]
@@ -1347,6 +1380,7 @@ for (const type of ['pointerup', 'pointercancel'])
     if (look?.id === e.pointerId) look = null
   })
 addEventListener('keydown', (e) => {
+  wake()
   const k = e.code
   if (mode === 'opening' && k === 'Escape') return command('toTitle')
   if (k === 'Tab' && (mode === 'play' || mode === 'notes')) e.preventDefault()
@@ -1377,24 +1411,25 @@ addEventListener('resize', () => {
   view?.resize()
   if (cinema) cinema.dirty = true
 })
-addEventListener('blur', () => {
+// Losing focus stops the simulation without navigating to a menu.
+function suspendInput() {
+  backgrounded = true
   stopMovement()
-  if (mode === 'play') pause()
-})
+}
+addEventListener('blur', suspendInput)
+addEventListener('focus', wake)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    if (mode === 'mechanism') {
-      threat = 0
-      checkPoint()
-      play()
-    }
-    pause()
+    suspendInput()
     sound.ctx?.suspend()
   } else {
-    prev = performance.now()
+    wake()
     sound.ctx?.resume().catch(() => {})
     if (cinema) cinema.dirty = true
   }
+})
+document.addEventListener('contextmenu', (e) => {
+  if (mode === 'play') e.preventDefault()
 })
 function movement(dt) {
   const key = (k) => +!!keys[k]
@@ -1444,10 +1479,11 @@ function movement(dt) {
 }
 let prev = performance.now()
 function loop(ms) {
-  const dt = Math.min(0.06, (ms - prev) / 1000)
+  const dt = clamp((ms - prev) / 1000, 0, 0.06)
   const movieDt = Math.min(0.33, Math.max(0, (ms - prev) / 1000))
   prev = ms
-  if (document.hidden) return requestAnimationFrame(loop)
+  if (document.hidden || (backgrounded && ['play', 'mechanism'].includes(mode)))
+    return requestAnimationFrame(loop)
   if (mode === 'opening') rollOpening(movieDt)
   else if (mode === 'film' && cinema) rollFilm(movieDt)
   if (mode === 'play') {

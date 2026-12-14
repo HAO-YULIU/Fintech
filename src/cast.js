@@ -1,3 +1,5 @@
+import { travel, lunge } from './motion.js'
+import { expression } from './performance.js'
 import { Quaternion, Vector3 } from 'three'
 import { group, tube, form, ball, wire, box, weld, pi } from './lens.js'
 import { tween } from './shots.js'
@@ -54,88 +56,42 @@ function portrait(parent, name, skin, hair, ghost, male, old, kid) {
   const head = group(parent, 0, 0.628, 0)
   head.scale.setScalar(kid ? 1.26 : 1.089)
   const base = group(head, 0, 0.035, 0.014)
-  form(base, skin, [
-    [-0.111, 0.007, 0.008, 0.061],
-    [-0.104, 0.031, 0.037, 0.039],
-    [-0.082, 0.056, 0.06, 0.023],
-    [-0.042, 0.074, 0.079, 0.011],
-    [-0.023, 0.078, 0.086, 0.006],
-    [0, 0.077, 0.085, 0.002],
-    [0.023, 0.079, 0.091, 0],
-    [0.061, 0.075, 0.085, -0.006],
-    [0.092, 0.059, 0.068, -0.009],
-    [0.115, 0.015, 0.018, -0.01],
-  ])
-  const lids = [],
-    pupils = [],
-    locks = []
-  for (let s of [-1, 1]) {
-    ball(base, skin, s * 0.076, -0.023, 0, 0.013, 0.025, 0.014)
-    ball(base, 0x8d5241, s * 0.084, -0.023, 0.004, 0.004, 0.014, 0.007)
-    const socket = group(base, s * 0.031, -0.009, 0.081)
-    socket.rotation.y = s * 0.39
-    socket.rotation.z = 0.075 * s
-    if (ghost) ball(socket, 0x292525, 0, -0.003, 0, 0.026, 0.023, 0.005)
-    const lid = group(socket, 0, 0, 0.003)
-    lids.push(lid)
-    ball(
-      lid,
-      ghost ? 0xe9ece2 : 0xdabcb0,
-      0,
-      0,
-      0,
-      0.016,
-      ghost ? 0.009 : 0.0057,
-      0.0035,
-    )
-    const pupil = group(lid, 0, 0, 0.003)
-    pupils.push(pupil)
-    ball(pupil, 0x201719, 0, 0, 0, 0.0054, 0.0058, 0.002)
-    ball(pupil, 0xffe4bb, -0.0014, 0.002, 0.002, 0.001, 0.001, 0.001, 1, 8)
-    weld(pupil)
+  const animateFace = expression(base, name, kid, ghost)
+  const locks = []
+  // Swept fringe overlaps the scalp and the upper edge of the portrait.
+  for (let i = -15; i <= 15; i++) {
+    const r = i / 15,
+      x = r * 0.063
     wire(
-      lid,
-      0x281a18,
+      base,
+      i % 4 ? hair : old ? 0x645e53 : 0x2c211e,
       [
-        [-0.017, 0, 0.001],
-        [0, ghost ? 0.009 : 0.0057, 0.003],
-        [0.017, 0, 0.001],
+        [x * 0.3, 0.116, 0.026],
+        [x * 0.73, 0.089, 0.074 - 0.013 * r * r],
+        [x, 0.055, 0.096 - 0.016 * r * r],
+        [
+          x * 1.14 + 0.006,
+          0.032 - 0.016 * r * r + 0.003 * sin(i * 4),
+          0.096 - 0.018 * r * r,
+        ],
       ],
-      0.00135,
+      0.005,
+      0,
+      true,
     )
-    wire(
-      socket,
-      old ? 0x524542 : 0x281d19,
-      [
-        [-s * 0.018, 0.019, 0],
-        [s * 0.005, 0.021, 0.003],
-        [s * 0.022, 0.018, -0.001],
-      ],
-      male ? 0.0029 : 0.0022,
-    )
-    if (old)
-      for (let k = 0; k < 2; k++)
-        wire(
-          socket,
-          0x956a53,
-          [
-            [-0.011, -0.012 - 0.004 * k, 0],
-            [0.004, -0.014 - 0.004 * k, 0.002],
-            [0.016, -0.011 - 0.004 * k, 0],
-          ],
-          0.0007,
-        )
-    weld(lid)
-    weld(socket)
   }
-  ball(base, skin, 0, -0.022, 0.088, 0.008, 0.023, 0.007)
-  ball(base, skin, 0, -0.038, 0.092, 0.011, 0.008, 0.008)
+  form(base, skin, [
+    [-0.104, 0.009, 0.024, 0.036],
+    [-0.093, 0.034, 0.046, 0.014],
+    [-0.067, 0.05, 0.057, 0.003],
+    [-0.029, 0.065, 0.066, 0],
+    [0.017, 0.068, 0.07, 0],
+    [0.063, 0.069, 0.079, 0.005],
+    [0.09, 0.052, 0.055, 0.003],
+    [0.11, 0.01, 0.02],
+  ])
   for (const s of [-1, 1])
-    ball(base, 0x845547, 0.007 * s, -0.043, 0.095, 0.003, 0.0018, 0.002)
-  const mouth = group(base, 0, -0.063, 0.086)
-  ball(mouth, ghost ? 0x221615 : 0x642e2a, 0, 0, 0, 0.017, 0.004, 0.002)
-  ball(mouth, ghost ? 0x482f29 : 0xbf695f, 0, -0.003, 0, 0.015, 0.0028, 0.003)
-  weld(mouth)
+    ball(base, skin, s * 0.072, -0.024, 0.002, 0.01, 0.021, 0.011)
   ball(base, hair, 0, 0.043, -0.028, 0.09, 0.093, 0.097)
   ball(base, hair, 0, -0.01, -0.066, 0.09, 0.115, 0.07)
   const bob = name === '蘇以棠' || name === '廖孟珊'
@@ -185,7 +141,7 @@ function portrait(parent, name, skin, hair, ghost, male, old, kid) {
         )
       }
       weld(t)
-      if (ghost) locks.push(t)
+      if (ghost || i < 2) locks.push(t)
     }
     if (!male && !kid) {
       for (let k = 0; k < 15; k++) {
@@ -263,7 +219,7 @@ function portrait(parent, name, skin, hair, ghost, male, old, kid) {
       )
     }
   weld(base)
-  return { head, mouth, lids, pupils, locks }
+  return { head, animateFace, locks }
 }
 export function actor(root, name, slot) {
   const ghost = name === '女人',
@@ -301,6 +257,13 @@ export function actor(root, name, slot) {
     [0.519, 0.005, 0.005],
   ])
   tube(chest, skin, 0, 0.535, 0, 0.043, 0.143, 0.056)
+  const trim = ghost ? 0x403d38 : short ? 0x925240 : coat
+  form(chest, trim, [
+    [0.5, 0.082, 0.076],
+    [0.51, 0.079, 0.073],
+    [0.525, 0.061, 0.065],
+    [0.53, 0.047, 0.052],
+  ])
   if (!short) {
     form(
       chest,
@@ -334,12 +297,40 @@ export function actor(root, name, slot) {
     }
     ball(chest, coat, 0, 0.416, -0.103, 0.178, 0.095, 0.08)
   } else {
+    for (const side of [-1, 1]) {
+      wire(
+        chest,
+        trim,
+        [
+          [0, 0.49, 0.082],
+          [side * 0.052, 0.444, 0.096],
+          [side * 0.094, 0.466, 0.079],
+          [side * 0.069, 0.511, 0.043],
+        ],
+        0.006,
+      )
+    }
     for (let i = 0; i < 28; i++) {
       const x = sin(i * 67.36) * 0.127,
         y = ((i * 0.0931) % 0.41) + 0.016
       const z =
         (0.113 + 0.026 * Math.exp(-((y - 0.35) ** 2) / 0.005)) *
         Math.sqrt(1 - (x / 0.168) ** 2)
+      if (!ghost)
+        for (let j = 0; j < 5; j++) {
+          ball(
+            chest,
+            0xab745b,
+            x + 0.009 * sin(j * 1.257),
+            y + 0.009 * cos(j * 1.257),
+            z,
+            0.005,
+            0.005,
+            0.003,
+            0,
+            6,
+          )
+        }
       ball(
         chest,
         ghost ? 0x64594c : 0x965744,
@@ -357,17 +348,19 @@ export function actor(root, name, slot) {
   const face = portrait(chest, name, skin, hair, ghost, male, old, kid)
   const limbs = [-1, 1].map((s) => {
     const arm = group(chest, s * 0.18 * breadth, 0.421, 0)
-    ball(arm, coat, 0, -0.014, 0, 0.062, 0.077, 0.076)
-    tube(
-      arm,
-      coat,
-      0,
-      short ? -0.069 : -0.141,
-      0,
-      0.066,
-      short ? 0.145 : 0.286,
-      0.054,
-    )
+    const hem = short ? -0.144 : -0.279
+    form(arm, coat, [
+      [hem, 0.055, 0.057],
+      [hem + 0.008, 0.057, 0.059],
+      [hem + 0.015, 0.055, 0.057],
+      [hem + 0.023, 0.057, 0.058],
+      [-0.079, 0.063, 0.07],
+      [-0.04, 0.069, 0.078],
+      [0.012, 0.071, 0.079],
+      [0.041, 0.06, 0.068],
+      [0.061, 0.032, 0.045],
+      [0.066, 0.003, 0.004],
+    ])
     if (short) tube(arm, skin, 0, -0.21, 0, 0.047, 0.151, 0.035)
     const elbow = group(arm, 0, -0.277, 0)
     const sleeve = short ? skin : coat
@@ -425,7 +418,7 @@ export function actor(root, name, slot) {
     return { arm, elbow, hand, thigh, knee, s }
   })
   weld(chest)
-  const { head, mouth, lids, pupils, locks } = face
+  const { head, animateFace, locks } = face
   function pose(t, u, n, action, speaking, side) {
     const a = t + slot * 1.63,
       beat = sin(a * 2.26),
@@ -438,10 +431,22 @@ export function actor(root, name, slot) {
         'run',
         'depart',
         'children',
-        'rush',
+        'hunt',
         'feet',
       ].includes(action) && n !== 88
-    const stride = walk ? sin(t * (action === 'run' ? 12 : 7.25) + slot) : 0
+    const hunt = action === 'hunt',
+      fast = hunt || action === 'run'
+    const { distance, weight } = travel(action, t)
+    const pace = hunt ? 1 : walk ? weight : 0
+    const phase =
+      (hunt ? t * 10 : (distance * pi) / (fast ? 0.55 : 0.36)) + slot * 1.84
+    const stride = sin(phase) * pace
+    const strike = action === 'rush' ? lunge(u) : hunt ? u : 0
+    const snap =
+      action === 'crack'
+        ? tween(2.74, 2.86, t) - 0.24 * tween(2.86, 3.12, t)
+        : 0
+    pelvis.rotation.y = 0.105 * stride
     const seated = ['meal', 'comfort', 'ride', 'shrink'].includes(action)
     const crouch =
       n === 88
@@ -453,7 +458,7 @@ export function actor(root, name, slot) {
       0.855 -
       (seated ? 0.366 : 0) -
       crouch * 0.52 +
-      0.014 * Math.abs(stride) +
+      (fast ? 0.038 : 0.017) * pace * cos(phase * 2) +
       beat * 0.003
     chest.rotation.set(
       0.06 +
@@ -463,16 +468,21 @@ export function actor(root, name, slot) {
         0.053 * speak +
         0.5 * crouch +
         Math.abs(stride) * 0.1,
-      0.046 * sin(1.2 * a),
+      0.046 * sin(1.2 * a) - 0.22 * stride,
       0.023 * sin(a) + 0.036 * stride,
     )
     const tilt = ghost
       ? action === 'rush'
-        ? 0.41 - 0.48 * tween(0.18, 0.42, u)
-        : 0.42 + 0.078 * sin(t * 2.1)
+        ? 0.41 - 0.48 * strike
+        : 0.42 + 0.078 * sin(t * 2.1) - 0.39 * snap
       : 0.045 * sin(a * 0.88)
     head.rotation.set(
-      (ghost ? 0.47 - 0.59 * tween(0.4, 2.3, t) : 0.04) +
+      (ghost
+        ? 0.47 -
+          0.59 * (hunt ? 1 : tween(0.4, 2.3, t)) -
+          0.096 * snap -
+          0.1 * strike
+        : 0.04) +
         0.042 * sin(a * 1.32) +
         speak * 0.066 * sin(t * 6) -
         0.34 * crouch +
@@ -482,28 +492,52 @@ export function actor(root, name, slot) {
       'YXZ',
     )
     if (action === 'listen') head.rotation.z = -0.58
+    const glance = Math.sin(a * 1.67 + slot * 5)
     const blink = ghost
-      ? 1
-      : 1 - 0.96 * Math.pow(Math.max(0, cos(a * 2.1)), 127)
-    for (const eye of lids) eye.scale.y = blink
-    for (const p of pupils) p.position.x = 0.0025 * sin(a * 1.2) + side * 0.001
+      ? 0
+      : Math.max(0, Math.cos(1.84 * a + 0.56 * Math.sin(a * 2.24) + 0.8)) ** 127
+    const happy = [
+      7, 8, 9, 10, 11, 12, 13, 17, 18, 20, 21, 36, 54, 55, 59, 62, 123, 125,
+      174, 269, 379, 383, 491, 493, 500, 518, 523,
+    ].includes(n)
+    const tense =
+      (n > 33 && n < 46) || (n > 130 && n < 154) || (n > 190 && n < 367)
+    const jaw =
+      speak *
+        (0.003 + 0.007 * Math.abs(Math.sin(t * 14.5 + Math.sin(t * 5.7)))) +
+      (ghost ? 0.022 * strike + 0.008 * snap : 0)
+    animateFace(
+      blink,
+      jaw,
+      happy ? 0.67 + 0.18 * beat : tense ? -0.35 : 0,
+      tense ? 0.81 : beat * 0.13 + speak * 0.43,
+      side * 1.85 + Math.tanh(5 * glance) * 0.73,
+      ghost ? 0.37 : beat * 0.74,
+    )
     for (const [i, l] of locks.entries())
-      l.rotation.x = 0.082 * sin(a * 2 + i * 0.62) - 0.16
-    mouth.scale.y =
-      1 +
-      speak * (0.7 + Math.abs(sin(16 * t)) * 1.7) +
-      (ghost && action === 'rush' ? 4 * tween(0.2, 0.7, u) : 0)
+      l.rotation.x =
+        (ghost ? 0.082 : 0.026) * sin(a * 2 + i * 0.62) -
+        (ghost ? 0.16 : 0) -
+        0.081 * stride -
+        0.13 * snap * cos(i) -
+        0.16 * strike
     for (const limb of limbs) {
       const { arm, elbow, hand, thigh, knee, s } = limb
       const step = s * stride
-      thigh.rotation.x = seated ? -1.48 : -0.48 * step - crouch * 1.34
+      thigh.rotation.x = seated
+        ? -1.48
+        : -(fast ? 0.72 : 0.32) * step -
+          0.18 * pace * Math.max(0, s * cos(phase)) -
+          crouch * 1.34
       knee.rotation.x = seated
         ? 1.43
-        : 0.1 + Math.max(0, -step) * 0.61 + crouch * 1.85
+        : 0.1 +
+          pace * Math.max(0, s * cos(phase + 0.45)) * (fast ? 1.09 : 0.45) +
+          crouch * 1.85
       let lift = seated ? 0.45 : 0.09,
         spread = 0.115,
         bend = seated ? 1.03 : 0.18
-      lift += walk ? -0.43 * step : 0.048 * sin(a * 1.6 + s)
+      lift += walk ? -(fast ? 0.56 : 0.31) * step : 0.048 * sin(a * 1.6 + s)
       if (speaking && s === 1) {
         lift += 0.29 * speak
         bend += 0.53 * speak
@@ -542,8 +576,12 @@ export function actor(root, name, slot) {
         lift = 0.08 + 0.27 * sin(t * 1.8 + s)
         spread = 0.17
         bend = 0.16
-        if (action === 'rush' || action === 'collapse') {
-          lift += 1.48 * tween(0, 0.46, u)
+        if (hunt) lift -= 0.47 * step
+        if (action === 'rush' || hunt || action === 'collapse') {
+          lift +=
+            1.48 *
+            (action === 'collapse' ? tween(0, 0.46, u) : strike) *
+            (s === 1 ? 1 : 0.82)
           spread += 0.15
         }
       }

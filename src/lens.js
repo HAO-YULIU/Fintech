@@ -72,6 +72,7 @@ void main(){
  gl_FragColor=vec4(lit,1.);
 }`,
 })
+export const lights = paint.uniforms
 function mesh(root, geo, c, x, y, z, kind = 0) {
   const tint = new T.Color(c).convertLinearToSRGB()
   const count = geo.attributes.position.count,
@@ -119,17 +120,22 @@ export function ball(root, c, x, y, z, w, h, d, k = 0, sides = 16) {
 export function tube(root, c, x, y, z, r, h, r2 = r, k = 0, sides = 24) {
   return mesh(root, new T.CylinderGeometry(r, r2, h, sides), c, x, y, z, k)
 }
-export function wire(root, c, pts, r, k = 0) {
+export function wire(root, c, pts, r, k = 0, taper = false) {
   const path = new T.CatmullRomCurve3(pts.map((p) => new T.Vector3(...p)))
-  return mesh(
-    root,
-    new T.TubeGeometry(path, pts.length * 3, r, 6, false),
-    c,
-    0,
-    0,
-    0,
-    k,
-  )
+  const geo = new T.TubeGeometry(path, pts.length * 3, r, 6, false)
+  if (taper) {
+    const { position, normal, uv } = geo.attributes
+    for (let j = 0; j < position.count; j++) {
+      const d = r * 0.98 * uv.getX(j) ** 6
+      position.setXYZ(
+        j,
+        position.getX(j) - d * normal.getX(j),
+        position.getY(j) - d * normal.getY(j),
+        position.getZ(j) - d * normal.getZ(j),
+      )
+    }
+  }
+  return mesh(root, geo, c, 0, 0, 0, k)
 }
 // Merge rigid parts in joint space. Articulated children retain their pivots.
 export function weld(root) {

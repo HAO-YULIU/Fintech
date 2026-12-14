@@ -1,3 +1,4 @@
+import { travel, lunge, shudder } from './motion.js'
 import * as T from 'three'
 import { Lens, box, group, weld, pi, dispose } from './lens.js'
 import { actor } from './cast.js'
@@ -134,7 +135,7 @@ export class Director {
       plank,
     } = this.take
     const sec = t - this.origin
-    const local = intro ? sec / 3.8 : u
+    const local = intro ? sec / 3.8 : action === 'rush' && n > start ? 1 : u
     const drift = sin(sec * 0.48),
       push = tween(0, 5, sec)
     const light =
@@ -314,8 +315,8 @@ export class Director {
           q.to[1] = 1.4
         }
         if (action === 'pass') {
-          b.position.x = 1.27 - 0.82 * tween(0, 9, sec)
-          b.position.z = -2.4 + 1.88 * tween(0, 9, sec)
+          b.position.x = 1.27 - (0.82 * travel('pass', sec).distance) / 2.05
+          b.position.z = -2.4 + (1.88 * travel('pass', sec).distance) / 2.05
           q.from[0] = 0.25
           q.to[0] = b.position.x * 0.91
           q.to[1] = 1
@@ -330,11 +331,8 @@ export class Director {
         ) {
           let retreat =
             action === 'follow' || action === 'depart' || start === 480
-          let dist = 1.63 * tween(0, 4, sec) + 0.25 * sin(sec * 0.83)
-          if (sec > 4 && action === 'arrive') {
-            a.pose(sec, local, n, 'talk', a === focus, side)
-            dist = 1.63
-          }
+          const dist = travel(action, sec).distance
+          const settle = action === 'arrive' ? tween(3.28, 4.73, sec) : 0
           b.rotation.y = (retreat ? pi : 0) + side * 0.17
           b.position.z += retreat ? -dist : dist
           q.to = [0, a.height * 1.17, retreat ? -dist : -0.15 + dist]
@@ -343,13 +341,11 @@ export class Director {
             1.15 + 0.04 * cos(t * 7),
             q.to[2] + (action === 'children' ? 2.33 : 1.93),
           ]
-          if (action === 'arrive' && sec > 4) q.from[1] = 1.4
+          q.from[1] += (1.4 - q.from[1]) * settle
           q.key[2] = q.to[2] + 1
           q.span = 1.52 + drift * 0.15
-          if (action === 'arrive' && sec > 4) {
-            q.span = 1.11
-            q.to[1] = 1.359
-          }
+          q.span += (1.11 - q.span) * settle
+          q.to[1] += (1.359 - q.to[1]) * settle
           if (action === 'depart') {
             if (start === 504) {
               const retreat = n === 506 && i === 1 ? tween(0.02, 0.92, u) : 0
@@ -416,7 +412,11 @@ export class Director {
                 : n >= 390 && n <= 392
                   ? 1.6 - 1.42 * tween(0.2, 1, u)
                   : 0.39
-          } else if (crack) gap = 0.228 + 0.178 * tween(0.17, 3.1, sec)
+          } else if (crack)
+            gap =
+              0.228 +
+              0.178 * tween(0.17, 3.1, sec) +
+              (intro ? 0.058 * shudder(sec) : 0)
           else if (action === 'dark') gap = 0.193
           else if (action === 'listen') gap = 1.33
           else gap = 1.46 - 1.23 * tween(1.04, 3.15, sec)
@@ -442,13 +442,16 @@ export class Director {
           if (crack) {
             q.power *= 0.49 + 0.53 * tween(1, 2.4, sec)
             if (intro) {
-              q.power += 0.39 * tween(2.56, 3, sec)
+              q.roll += 0.021 * shudder(sec)
+              q.power += 0.39 * tween(2.74, 2.85, sec)
+              q.span -=
+                0.057 * tween(2.74, 2.89, sec) * (1 - tween(2.9, 3.4, sec))
               q.fade = tween(0, 0.22, sec) * (1 - tween(3.65, 3.8, sec))
             }
           }
         }
         if (action === 'feet') {
-          b.position.z = -1.1 + 0.99 * push
+          b.position.z = -1.1 + travel('feet', sec).distance
           q.to = [0, 0.125, b.position.z]
           q.from = [0.089, 0.096, 0.95]
           q.span = 0.486
@@ -458,8 +461,10 @@ export class Director {
           const k = hang
             ? n === 144
               ? 0
-              : tween(0, 0.51, u)
-            : tween(0.07, 0.66, local)
+              : n === 145
+                ? lunge(u)
+                : 1
+            : lunge(local)
           b.rotation.z = hang ? pi + 0.1 * sin(t * 4) : -0.04
           b.position.set(
             0.018 * sin(t * 6),
@@ -476,7 +481,7 @@ export class Director {
           if (n === 315) {
             const near = tween(0.45, 0.86, u)
             a.head.updateWorldMatrix(true, true)
-            const eye = a.head.localToWorld(new T.Vector3(0.031, 0.025, 0.104))
+            const eye = a.head.localToWorld(new T.Vector3(0.033, 0.03, 0.095))
             q.to = q.to.map((v, j) => v + (eye.getComponent(j) - v) * near)
             q.span *= 1 - 0.8 * near
           }
