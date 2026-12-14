@@ -1,3 +1,9 @@
+import {
+  surfaces as fragmentShader,
+  rainfall,
+  cedar,
+  incense,
+} from './weather.js'
 import { actor } from './cast.js'
 import { lights } from './lens.js'
 import * as T from 'three'
@@ -13,49 +19,6 @@ void main(){
  pos=(modelMatrix*vec4(position,1.)).xyz;
  norm=mat3(modelMatrix)*normal;tint=stain.rgb;mode=stain.a;
  gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
-}`
-const fragmentShader = `
-varying vec3 pos,norm,tint;
-varying float mode;
-uniform vec3 aim,haze;
-uniform float flash,day,time,brightness;
-uniform sampler2D grain,ao;
-uniform vec4 bulbs[10];
-float noise(vec2 q){return texture2D(grain,q).r;}
-void main(){
- vec3 ray=pos-cameraPosition; float d=length(ray); vec3 rd=ray/max(.01,d);
- vec3 N=normalize(norm);
- vec2 uv=abs(N.y)>.55?pos.xz:vec2(abs(N.x)>.5?pos.z:pos.x,pos.y);
- float moss=noise(uv*.034)*.35+noise(uv*.17)*.22+noise(uv*.7)*.13;
- vec3 base=tint*(.69+moss);
- if(mode>1.5&&mode<3.5){
-  vec2 f=fract(uv*(mode>2.5?vec2(3.6,4.5):vec2(1.12,1.52)));
-  float edge=min(min(f.x,1.-f.x),min(f.y,1.-f.y));
-  base*=mix(.51,1.,smoothstep(0.,.024,edge));
-  base*=.79+.27*noise(floor(uv*1.14)*.126);
- }
- if(mode>3.5&&mode<4.5)base*=.72+.34*noise(vec2(uv.x*.66,uv.y*.022));
- vec3 light=mix(vec3(.22,.29,.32),vec3(.74,.81,.84),day)*(.65+.35*N.y);
- light+=max(dot(N,normalize(vec3(.3,.68,-.45))),0.)*vec3(.42,.40,.32)*(.2+day*.8);
- float glint=0.;
- for(int i=0;i<10;i++){
-  vec3 v=bulbs[i].xyz-pos; float w=bulbs[i].w;
-  float b=abs(w)/(.45+dot(v,v));
-  float l=max(0.,dot(normalize(v),N));
-  vec3 col=w<0.?vec3(.64,.87,.83):vec3(1.,.49,.21);
-  light+=col*b*(.21+l);
-  glint+=b*pow(max(dot(reflect(rd,N),normalize(v)),.0),18.);
- }
- float beam=dot(rd,aim);
- light+=vec3(.99,.97,.84)*flash*(.5+.5*max(dot(N,-rd),0.))*(smoothstep(.78,.98,beam)+.45*smoothstep(.934,.99,beam))/(.66+.022*d*d);
- if(mode<.5||mode>1.5)light*=smoothstep(-.41,.15,pos.y)*.27+.77;
- if(pos.y<.04)light*=mix(.31,1.,texture2D(ao,pos.xz/48.+.5).r);
- vec3 c=base*light;
- if(mode>1.5&&mode<2.5)c+=vec3(.9,.49,.26)*glint*(.26+moss)+haze*pow(1.-abs(rd.y),5.)*.46*moss;
- if(mode>.5&&mode<1.5)c=base*(1.13+.02*sin(time*8.));
- float fog=1.-exp(-d*d*mix(.00145,.00068,day));
- c=mix(c,haze,fog);
- gl_FragColor=vec4(c*brightness,1.);
 }`
 const raw = (c) => new T.Color(c).convertLinearToSRGB()
 const PI = Math.PI
@@ -100,6 +63,10 @@ export class View {
     grain.wrapS = grain.wrapT = T.RepeatWrapping
     grain.magFilter = grain.minFilter = T.LinearFilter
     grain.needsUpdate = true
+    const patina = new T.TextureLoader().load('/media/patina.webp', () => {
+      this.u.ready.value = 1
+    })
+    patina.anisotropy = 2
     this.u = Object.fromEntries(
       Object.entries({
         aim: new T.Vector3(),
@@ -109,6 +76,9 @@ export class View {
         time: 0,
         brightness: 1,
         grain,
+        patina,
+        ready: 0,
+        weather: 0,
         bulbs: [],
       }).map(([k, value]) => [k, { value }]),
     )
@@ -144,7 +114,7 @@ export class View {
     if (this.scene) {
       this.scene.remove(this.ghost)
       this.scene.traverse((o) => {
-        if (o.isMesh || o.isPoints) o.geometry.dispose()
+        if (o.isMesh || o.isPoints || o.isLineSegments) o.geometry.dispose()
         if (o.material && o.material !== this.mat) {
           if (o.material.map !== this.glow) o.material.map?.dispose()
           o.material.dispose()
@@ -167,6 +137,21 @@ export class View {
           ctx.beginPath()
           ctx.arc(o.x, o.z, 1.16, 0, 2 * Math.PI)
           ctx.fill()
+          ctx.shadowBlur = 4
+          ctx.shadowOffsetX = ctx.shadowOffsetY = 0
+          for (let j = 0; j < 10; j++) {
+            if (o.meta === 8 && j === 0) continue
+            const a = (j * PI) / 5
+            ctx.beginPath()
+            ctx.arc(
+              o.x + 1.32 * Math.sin(a),
+              o.z + 1.32 * Math.cos(a),
+              0.228,
+              0,
+              2 * PI,
+            )
+            ctx.fill()
+          }
         } else ctx.fillRect(o.x - o.w / 2, o.z - o.d / 2, o.w, o.d)
       }
     })
@@ -178,8 +163,9 @@ export class View {
       day = night(i) ? 0 : 1,
       out = ['court', 'tea'].includes(zone)
     scene.add(this.ghost)
+    u.weather.value = +out
     u.day.value = day * (out ? 1 : 0.56)
-    const sky = day ? (out ? 0x94a5a0 : 0x666d63) : out ? 0x16252a : 0x0e1718
+    const sky = day ? (out ? 0x8b9997 : 0x666d63) : out ? 0x203238 : 0x10191a
     u.haze.value.copy(raw(sky))
     scene.background = new T.Color(sky)
     scene.fog = new T.FogExp2(sky, day ? 0.029 : 0.043)
@@ -222,14 +208,13 @@ export class View {
       chunks.push(g)
       if (chunks.length > 550) batch()
     }
-    const B = new T.BoxGeometry(),
+    const bowl = new T.CylinderGeometry(0.5, 0.255, 1, 16),
+      B = new T.BoxGeometry(),
       C = new T.CylinderGeometry(0.5, 0.5, 1, 12),
-      S = new T.SphereGeometry(0.5, 10, 7),
-      F = new T.ConeGeometry(0.5, 1, 7)
+      S = new T.SphereGeometry(0.5, 10, 7)
     const box = (...a) => piece(B.clone(), ...a),
       cyl = (...a) => piece(C.clone(), ...a),
-      ball = (...a) => piece(S.clone(), ...a),
-      cone = (...a) => piece(F.clone(), ...a)
+      ball = (...a) => piece(S.clone(), ...a)
     const batch = () => {
       if (!chunks.length) return
       let g = mergeGeometries(chunks)
@@ -284,8 +269,8 @@ export class View {
       scene.add(mesh)
     }
     function lamp(x, y, z, r = 0.4) {
-      const red = 0xf53a16
-      ball(x, y, z, 1.8 * r, 2.1 * r, 1.8 * r, red, 1)
+      const red = 0xe63e14
+      ball(x, y, z, 1.8 * r, 2.1 * r, 1.8 * r, red, 8)
       for (let j of [-1, 1])
         cyl(x, y + j * r, z, r * 0.88, r * 0.22, r * 0.88, 0xbd883c)
       for (let j of [-0.75, -0.42, 0, 0.42, 0.75])
@@ -300,6 +285,19 @@ export class View {
           1,
         )
       cyl(x, y - r * 1.49, z, 0.05, 0.75 * r, 0.05, 0xef9520, 1)
+      for (let i = 0; i < 8; i++) {
+        const a = i * PI * 0.25
+        cyl(
+          x + 0.036 * Math.cos(a),
+          y - 1.57 * r,
+          z + 0.036 * Math.sin(a),
+          0.013,
+          0.72 * r,
+          0.013,
+          0xc43a13,
+        )
+      }
+      cyl(x, y + r * 1.44, z, 0.021, 0.68 * r, 0.021, 0x2f211a)
       light(x, y, z, 2, 3)
     }
     function roof(x, y, z, w, d, rot = 0) {
@@ -369,8 +367,22 @@ export class View {
       for (let s of [-0.8, 0.8]) v(s, 1.23, 0.065, 0.11, 2.5, 0.13, 0x69372b)
       v(0, 2.45, 0.08, 1.82, 0.12, 0.18, 0x69372b)
       for (let j = -3; j <= 3; j++)
-        v(j * 0.2, 1.65, 0.047, 0.12, 0.54, 0.02, 0x829389)
-      v(0.5, 1, 0.1, 0.12, 0.12, 0.15, 0xe2aa50, 1)
+        v(j * 0.2, 1.65, 0.047, 0.12, 0.54, 0.02, 0x829389, 0)
+      for (let y of [0.22, 1.19, 1.33, 1.97])
+        v(0, y, 0.068, 1.48, 0.046, 0.04, 0x704834)
+      for (let s of [-0.62, 0, 0.62])
+        v(s, 0.7, 0.064, 0.05, 0.94, 0.035, 0x634332)
+      v(0.53, 1, 0.083, 0.12, 0.257, 0.037, 0x997342, 0)
+      ball(
+        x + 0.53 * Math.cos(angle) + 0.15 * Math.sin(angle),
+        1,
+        z - 0.53 * Math.sin(angle) + 0.15 * Math.cos(angle),
+        0.112,
+        0.112,
+        0.112,
+        0xba995a,
+      )
+      v(-0.64, 1.08, 0.073, 0.08, 0.21, 0.03, 0x8d7662, 0)
       sign(
         label,
         x + 0.13 * Math.sin(angle),
@@ -389,10 +401,10 @@ export class View {
       0.18,
       Z * 2 + 2,
       zone === 'tea' ? 0x544d3b : zone === 'court' ? 0x928777 : 0xa69c83,
-      zone === 'tea' ? 0 : 2,
+      zone === 'tea' ? 6 : 2,
     )
     if (!out) {
-      box(0, 3.04, 0, 2 * X, 0.18, Z * 2, 0x7d8176)
+      box(0, 3.04, 0, 2 * X, 0.18, Z * 2, 0x7d8176, 5)
       for (let x = -X + 2; x < X; x += 5)
         box(x, 2.84, 0, 0.22, 0.24, Z * 2, 0x636458)
     }
@@ -400,8 +412,8 @@ export class View {
       const { x, z, w, d, h, kind, meta } = o
       switch (kind) {
         case 'wall':
-          box(x, h / 2, z, w, h, d, 0xb1af95)
-          box(x, 0.7, z, w + 0.02, 1.4, d + 0.02, 0x6f9382, 3)
+          box(x, h / 2, z, w, h, d, 0xb1af95, 5)
+          box(x, 0.7, z, w + 0.02, 1.4, d + 0.02, 0x62867a, 3)
           box(x, 1.43, z, w + 0.04, 0.065, d + 0.04, 0x31463e)
           box(x, 0.08, z, w + 0.04, 0.16, d + 0.04, 0x413730)
           break
@@ -454,9 +466,32 @@ export class View {
               ball(j, y, z + 2.28, 0.12, 0.12, 0.1, 0xd8a854, 1)
           }
           box(0, 3.74, -9.5, 12, 0.7, 0.55, 0x7f2116)
+          // Carved transoms under the eaves.
+          for (let s of [-1, 1]) {
+            for (let k = 0; k < 3; k++) {
+              const x = s * (1.32 + k * 1.98)
+              for (let j = -4; j <= 4; j++)
+                box(x + j * 0.185, 3.14, -11.66, 0.032, 0.72, 0.036, 0xc18844)
+              for (let y of [2.84, 3.13, 3.45])
+                box(x, y, -11.63, 1.66, 0.033, 0.04, 0xcc8e42)
+            }
+            for (let x of [3.5, 6.1])
+              for (let k = 0; k < 4; k++)
+                box(
+                  x * s,
+                  3.39 + k * 0.166,
+                  -9.4,
+                  0.82 + k * 0.38,
+                  0.12,
+                  0.83 + 0.28 * k,
+                  k % 2 ? 0x345145 : 0x92301a,
+                )
+          }
+          for (let x = -7.8; x <= 7.8; x += 0.26)
+            box(x, 4.02, -10.86, 0.11, 0.16, 3.7, 0x673023, 4)
           for (let j = -5; j <= 5; j++)
             box(j, 3.76, -9.19, 0.55, 0.46, 0.06, 0xb18242, 0, 0, PI / 4)
-          sign('昭 安 宮', 0, 3.75, -9.05, 4.3)
+          sign('昭 安 宮', 0, 3.595, -9.03, 4.14)
           for (let k of [-5, -2.7, 2.7, 5]) lamp(k, 2.83, -9.1, 0.48)
           for (let j = 0; j < 3; j++)
             box(
@@ -475,6 +510,11 @@ export class View {
             cyl(s, 0.67, z, 0.24, 0.8, 0.24, 0x58442b)
           ball(x, 1.19, z, 2.22, 1.13, 1.65, 0x9f753e)
           cyl(x, 1.54, z, 2.25, 0.13, 1.62, 0xe8aa4b)
+          cyl(x, 1.63, z, 1.94, 0.06, 1.42, 0x7d6c59)
+          for (let s of [-1, 1]) {
+            ball(x + 1.08 * s, 1.52, z, 0.25, 0.5, 0.25, 0xad8440)
+            ball(x + 1.16 * s, 1.8, z, 0.27, 0.21, 0.2, 0xc0903a)
+          }
           for (let k = 0; k < 22; k++) {
             let a = rand() - 0.5
             let b = 1.9 + rand() * 0.24
@@ -483,28 +523,104 @@ export class View {
           }
           break
         case 'table':
-          cyl(x, 0.83, z, 2.25, 0.16, 2.25, 0xb32117)
+          cyl(x, 0.83, z, 2.25, 0.16, 2.25, 0x951f17)
+          cyl(x, 0.92, z, 1.17, 0.034, 1.17, 0x702318)
+          cyl(x, 0.953, z, 0.61, 0.045, 0.61, 0xddd3ad)
+          for (let j = 0; j < 5; j++)
+            ball(
+              x + 0.172 * Math.sin(j * 1.257),
+              1.031,
+              z + 0.172 * Math.cos(j * 1.257),
+              0.165,
+              0.145,
+              0.165,
+              j % 2 ? 0xd27e22 : 0xb43b1f,
+            )
           cyl(x, 0.71, z, 2.23, 0.18, 2.23, 0x891810)
           for (let j = 0; j < 10; j++) {
             let a = (2 * PI * j) / 10,
               s = Math.sin(a),
               c = Math.cos(a)
-            cyl(x + s * 0.87, 0.96, z + c * 0.87, 0.23, 0.1, 0.23, 0xefe5ce)
-            cyl(x + s * 0.87, 1.02, z + c * 0.87, 0.24, 0.035, 0.24, 0xffffff)
+            piece(
+              bowl.clone(),
+              x + s * 0.87,
+              0.96,
+              z + c * 0.87,
+              0.23,
+              0.1,
+              0.23,
+              0xefe5ce,
+            )
+            cyl(x + s * 0.87, 1.01, z + c * 0.87, 0.238, 0.019, 0.238, 0x364873)
+            cyl(x + s * 0.87, 1.025, z + c * 0.87, 0.24, 0.018, 0.24, 0xe5dcca)
+            cyl(
+              x + s * 0.87,
+              1.036,
+              z + c * 0.87,
+              0.204,
+              0.007,
+              0.204,
+              0xa09886,
+            )
+            for (let t of [0.15, 0.173])
+              box(
+                x + s * 0.867 + c * t,
+                0.923,
+                z + c * 0.867 - s * t,
+                0.011,
+                0.012,
+                0.293,
+                0xb4874e,
+                4,
+                a,
+              )
+            cyl(
+              x + s * 0.697 - c * 0.136,
+              0.976,
+              z + c * 0.697 + s * 0.136,
+              0.083,
+              0.12,
+              0.083,
+              0xdfd0ae,
+            )
+            cyl(
+              x + s * 0.697 - c * 0.136,
+              1.038,
+              z + c * 0.697 + s * 0.136,
+              0.074,
+              0.005,
+              0.074,
+              0x703c1f,
+            )
             if (meta === 8 && j === 0) continue
             const u = x + s * 1.32,
               v = z + c * 1.32
             cyl(u, 0.42, v, 0.51, 0.11, 0.51, 0xbd2819)
             for (const t of [-1, 1])
-              box(u + 0.167 * t, 0.205, v, 0.064, 0.41, 0.29, 0x922117)
+              for (const q of [-1, 1])
+                box(
+                  u + 0.149 * t,
+                  0.205,
+                  v + 0.131 * q,
+                  0.062,
+                  0.41,
+                  0.061,
+                  0x922117,
+                  0,
+                  0,
+                  0.119 * t,
+                  -0.105 * q,
+                )
           }
           for (let j of [-1, 1])
             box(x + j * 0.64, 0.4, z, 0.11, 0.8, 0.92, 0x382b27)
+          cyl(x, 1.054, z, 0.027, 0.223, 0.027, 0x8f6033)
+          box(x, 1.315, z, 0.53, 0.337, 0.048, 0xe8d7b6)
           for (let a of [0, PI])
             sign(
               String(meta),
               x,
-              1.15,
+              1.315,
               z + 0.03 * Math.cos(a),
               0.53,
               a,
@@ -585,7 +701,7 @@ export class View {
           box(x - 0.11, 1, 0, 0.2, 0.3, 0.23, 0xb99354)
           break
         case 'hedge':
-          box(x, 0.5, z, w, 0.93, d, 0x19391a)
+          box(x, 0.5, z, w, 0.93, d, 0x19391a, 7)
           for (let j = 0; j < w * 5; j++)
             ball(
               x + (rand() - 0.5) * w,
@@ -595,6 +711,7 @@ export class View {
               0.81,
               1.15,
               rand() > 0.42 ? 0x4e6c32 : 0x314b24,
+              7,
             )
           break
         case 'hut':
@@ -616,34 +733,27 @@ export class View {
     }
 
     if (out) {
-      for (let j = 0; j < 120; j++) {
-        let a = rand() * PI * 2,
-          k = 1 + rand() * 0.68,
-          x = Math.sin(a) * X * 1.55 * k,
-          z = Math.cos(a) * Z * 1.62 * k,
-          h = 6 + rand() * 16
-        cyl(x, h * 0.4, z, 0.42, h, 0.42, 0x29261c)
-        for (let k = 0; k < 3; k++)
-          ball(
-            x + (rand() - 0.5) * 3,
-            h * (0.6 + k * 0.14),
-            z,
-            4 + rand() * 3,
-            4 + rand() * 5,
-            5,
-            rand() > 0.5 ? 0x253e33 : 0x172f26,
-          )
-      }
-      for (let j = 0; j < 20; j++)
-        cone(
-          41 * Math.cos(j * 0.314),
-          0,
-          41 * Math.sin(j * 0.314),
-          34,
-          22 + 32 * rand(),
-          30,
-          0x30443a,
+      for (let j = 0; j < 132; j++) {
+        const a = ((j + rand()) * Math.PI * 2) / 132,
+          k = 1.25 + rand() * 0.79
+        const x = Math.sin(a) * X * k,
+          z = Math.cos(a) * Z * k
+        if (Math.abs(x) < X + 1 && Math.abs(z) < Z + 1) continue
+        const h = 7 + rand() * 8 + 3 * Math.sin(a * 5),
+          r = h * (0.125 + rand() * 0.12)
+        cyl(x, h * 0.34, z, 0.25, h * 0.74, 0.25, 0x28231d, 4)
+        piece(
+          cedar(T, rand),
+          x,
+          -0.8,
+          z,
+          r,
+          h,
+          r,
+          rand() > 0.5 ? 0x233a30 : 0x182f26,
+          7,
         )
+      }
       for (let s of [-1, 1]) {
         box(s * (X - 0.15), 0.48, 0, 0.22, 0.98, Z * 2, 0x564e40, 2)
         box(0, 0.48, s * (Z - 0.15), X * 2, 0.98, 0.24, 0x564e40, 2)
@@ -683,15 +793,70 @@ export class View {
             const z = -16 + i * 1.8,
               x = s * 14 + rand() * 2
             cyl(x, 4, z, 0.18, 9, 0.18, 0x253825, 0, 0, (rand() - 0.5) * 0.4)
-            cone(x, 7, z, 3.22, 6, 4, 0x1d3927)
+            piece(
+              cedar(T, rand),
+              x,
+              1.8,
+              z,
+              1.62,
+              6 + rand() * 4,
+              2,
+              0x1d3927,
+              7,
+            )
           }
         for (let j = 0; j < 8; j++)
           box(5.7, 0.025, 10 - j * 0.45, 2, 0.065, 0.39, 0x80644b, 4)
       }
     } else {
+      if (zone === 'old' || zone === 'inn') {
+        // Plumbing, conduit and hanging brackets stay above player height.
+        for (const z of [-1.79, -1.64, 1.74]) {
+          const r = z > 0 ? 0.072 : 0.108
+          cyl(
+            0,
+            2.616,
+            z,
+            r,
+            X * 2,
+            r,
+            z > 0 ? 0x854434 : 0x586058,
+            0,
+            0,
+            PI / 2,
+          )
+          for (let x = -X + 1; x < X; x += 2.55) {
+            cyl(
+              x,
+              2.616,
+              z,
+              r + 0.026,
+              0.087,
+              r + 0.026,
+              0x302f29,
+              0,
+              0,
+              PI / 2,
+            )
+            box(x, 2.738, z, 0.033, 0.34, 0.034, 0x494842)
+          }
+        }
+        for (const x of [-13, -4.1, 6.36, 11.6]) {
+          box(x, 1.79, 1.845, 0.54, 0.74, 0.09, 0x404b47)
+          box(x, 1.8, 1.794, 0.486, 0.68, 0.02, 0x75837b)
+          for (let j = 0; j < 5; j++)
+            box(x, 1.97 + j * 0.037, 1.776, 0.31, 0.014, 0.03, 0x323831)
+          box(x, 2.39, 1.845, 0.029, 0.49, 0.05, 0x392f2b)
+          ball(x + 0.155, 1.75, 1.764, 0.036, 0.036, 0.036, 0xff4422, 1)
+        }
+      }
       const start = zone === 'home' ? -4 : -12
       for (let x = start; x < X; x += 6) {
-        box(x, 2.75, 0, 1.7, 0.07, 0.26, 0xc5d8d3, 1)
+        box(x, 2.815, 0, 1.81, 0.13, 0.363, 0x39403a)
+        for (const z of [-0.089, 0.089])
+          cyl(x, 2.723, z, 0.056, 1.61, 0.056, 0xc5d8d3, 1, 0, PI / 2)
+        for (const s of [-1, 1])
+          box(x + s * 0.82, 2.751, 0, 0.093, 0.142, 0.337, 0x686b5f)
         light(x, 2.64, 0, zone === 'home' ? 2.8 : -2.6, 2.8)
       }
       if (zone === 'inn') {
@@ -704,7 +869,13 @@ export class View {
           [8, 208, 1.8],
         ])
           door(x, z, z < 0 ? 0 : PI, String(num))
-        sign('202', -7, 2.53, -1.78, 1.44)
+        for (const s of [-1, 1]) {
+          box(-7 + s * 1.23, 1.33, -1.925, 0.103, 2.66, 0.255, 0x683528, 4)
+          box(-7 + s * 1.56, 1.48, -1.883, 0.145, 0.237, 0.047, 0xbaad92)
+          box(-7 + s * 1.56, 1.48, -1.85, 0.06, 0.09, 0.045, 0x817464)
+        }
+        box(-7, 2.644, -1.925, 2.55, 0.183, 0.248, 0x592b1c, 4)
+        sign('202', -7, 2.38, -1.738, 1.16)
         door(-14.8, 0, PI / 2, '往廟埕')
         box(-7, 1.87, -8.57, 4, 1.9, 0.05, 0x536b6d)
         const texture = new T.TextureLoader().load('/media/window.webp')
@@ -751,28 +922,8 @@ export class View {
     }
     while (lights.length < 10) lights.push(new T.Vector4(0, -1, 0, 0))
     batch()
-    this.rain = null
-    if (out) {
-      const g = new T.BufferGeometry(),
-        p = new Float32Array(1500 * 3)
-      for (let j = 0; j < p.length; j += 3) {
-        p[j] = (rand() - 0.5) * 2 * X
-        p[j + 1] = rand() * 10
-        p[j + 2] = (rand() - 0.5) * Z * 2
-      }
-      g.setAttribute('position', new T.BufferAttribute(p, 3))
-      this.rain = new T.Points(
-        g,
-        new T.PointsMaterial({
-          color: 0xbed5d6,
-          size: 0.034,
-          transparent: true,
-          opacity: 0.46,
-          depthWrite: false,
-        }),
-      )
-      scene.add(this.rain)
-    }
+    this.smoke = zone === 'court' ? incense(T, scene, this.glow) : null
+    this.rain = out ? rainfall(T, scene, X, Z, rand) : null
     return this.nav
   }
   draw(p, g, options, t, dt, bob, torch) {
@@ -789,12 +940,8 @@ export class View {
     this.u.flash.value = torch ? 1 : 0
     this.u.time.value = t
     this.u.brightness.value = options.light
-    if (this.rain) {
-      const a = this.rain.geometry.attributes.position
-      for (let i = 1; i < a.array.length; i += 3)
-        a.array[i] = (a.array[i] + 10 - 8 * dt) % 10
-      a.needsUpdate = true
-    }
+    this.rain?.(dt)
+    this.smoke?.(t)
     const ga = this.ghost
     ga.visible = !!g
     if (g) {
