@@ -672,27 +672,9 @@ input[type='checkbox'] {
   line-height: 1.6;
   margin: 0;
 }
-#scare {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  background-color: black;
-  background-position: 50% 32%;
-  background-size: cover;
+body.caught #overlay {
+  visibility: hidden;
   pointer-events: none;
-  animation: scare 0.73s steps(3) both;
-}
-@keyframes scare {
-  0% {
-    opacity: 0.25;
-  }
-  12%,
-  70% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
 }
 @media (hover: hover) and (pointer: fine) {
   #joystick {

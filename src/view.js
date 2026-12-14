@@ -1,3 +1,4 @@
+import { tween } from './shots.js'
 import {
   surfaces as fragmentShader,
   rainfall,
@@ -78,6 +79,8 @@ export class View {
         grain,
         patina,
         ready: 0,
+        dread: 0,
+        cut: 30,
         weather: 0,
         bulbs: [],
       }).map(([k, value]) => [k, { value }]),
@@ -169,6 +172,8 @@ export class View {
     u.haze.value.copy(raw(sky))
     scene.background = new T.Color(sky)
     scene.fog = new T.FogExp2(sky, day ? 0.029 : 0.043)
+    this.tracks = []
+    this.fixtureGlows = []
     const lights = []
     u.bulbs.value = lights
     const chunks = []
@@ -232,6 +237,8 @@ export class View {
           depthWrite: false,
         }),
       )
+      if (z === 0 && k < 0)
+        this.fixtureGlows.push({ gl, x, base: gl.material.opacity })
       gl.position.set(x, y, z)
       gl.scale.setScalar(size)
       scene.add(gl)
@@ -890,8 +897,53 @@ export class View {
         wall.position.set(-7, 1.88, -8.48)
         scene.add(wall)
         light(-7, 2.5, -6, -3)
-        for (let x of [9, 10, 11, 12])
-          ball(x, 0.02, 0.22 * (x % 2), 0.25, 0.02, 0.12, 0x342a24)
+        // Seven different, alternating wet footprints. Each is a small
+        // ground decal so a player's torch and angle reveal the same trail.
+        for (let j = 0; j < 7; j++) {
+          const side = j % 2 ? 1 : -1
+          const tex = surface(128, (ctx) => {
+            ctx.fillStyle = '#101918d9'
+            const mark = (x, y, w, h) => {
+              ctx.beginPath()
+              ctx.ellipse(x, y, w, h, 0, 0, PI * 2)
+              ctx.fill()
+            }
+            mark(27, 64, 17, 14)
+            mark(52, 64 + side * 9, 26, 7)
+            mark(77, 64, 19, 20)
+            for (let k = 0; k < 5; k++)
+              mark(
+                104 - k * 2,
+                64 + side * (k - 2) * 8,
+                7 - k * 0.64,
+                5 - k * 0.38,
+              )
+            for (let n = 0; n < 40; n++)
+              mark(
+                rand() * 128,
+                32 + rand() * 64,
+                0.3 + rand() * 1.8,
+                0.3 + rand() * 1.2,
+              )
+          })
+          const mark = new T.Mesh(
+            new T.PlaneGeometry(0.41, 0.4),
+            new T.MeshBasicMaterial({
+              map: tex,
+              transparent: true,
+              depthWrite: false,
+              opacity: 0.9,
+            }),
+          )
+          mark.rotation.set(-PI / 2, 0, (rand() - 0.5) * 0.19)
+          mark.position.set(
+            9 + 0.55 * j,
+            0.008,
+            -0.44 + 0.107 * j + 0.093 * side,
+          )
+          scene.add(mark)
+          this.tracks.push(mark)
+        }
         for (let z of [-0.21, 0.22])
           box(14.6, 0.07, z, 0.42, 0.13, 0.22, 0xcd2622)
       } else if (zone === 'old') {
@@ -926,7 +978,43 @@ export class View {
     this.rain = out ? rainfall(T, scene, X, Z, rand) : null
     return this.nav
   }
-  draw(p, g, options, t, dt, bob, torch) {
+  // Render the same skeletal actor alone for the strike. Keep the player's
+  // camera, navigation transform and collision radius entirely independent.
+  contact(u, options) {
+    const ga = this.ghost,
+      rig = ga.userData.rig
+    ga.visible = true
+    ga.position.set(0, 0, 0)
+    ga.rotation.set(0, 0, 0)
+    const attack = tween(0, 0.26, u),
+      release = tween(0.72, 1, u)
+    rig.pose(2.4 + u * 0.62, attack, 315, 'hunt', false, 0)
+    rig.head.rotation.set(
+      -0.2 + 0.08 * attack,
+      0,
+      0.48 - 0.65 * attack + 0.13 * release,
+    )
+    const focus = rig.head.localToWorld(new T.Vector3(0, 0.012, 0.103))
+    const cam = (this.strikeCam ??= new T.PerspectiveCamera(51, 1, 0.014, 4))
+    cam.aspect = this.cam.aspect
+    cam.updateProjectionMatrix()
+    const range =
+      (0.71 - 0.488 * attack + 0.06 * release) / Math.min(1, cam.aspect * 1.25)
+    cam.position
+      .copy(focus)
+      .add(new T.Vector3(0.067 * (1 - attack), 0.02, range))
+    cam.lookAt(focus)
+    if (options.bob) cam.rotateZ(0.059 * Math.sin(24 * u) * (1 - u))
+    lights.key.value.copy(focus).add(new T.Vector3(-0.22, -0.088, 0.29))
+    lights.haze.value.setRGB(0, 0, 0)
+    lights.sun.value = -0.11
+    lights.storm.value = 0
+    lights.clock.value = u
+    lights.power.value =
+      options.light * (0.48 + 0.59 * attack) * (1 - 0.91 * release)
+    this.gl.render(ga, cam)
+  }
+  draw(p, g, options, t, dt, bob, torch, effect = null) {
     if (dt > 0.042) this.slow++
     else this.slow = Math.max(0, this.slow - 1)
     if (this.slow > 12 && this.quality > 0.61) {
@@ -935,27 +1023,72 @@ export class View {
       this.resize()
     }
     this.cam.position.set(p.x, 1.57 + bob, p.z)
-    this.cam.rotation.set(p.pitch, -p.yaw, 0, 'YXZ')
+    const kick = options.bob ? effect?.kick || 0 : 0
+    this.cam.rotation.set(p.pitch - 0.035 * kick, -p.yaw, 0.049 * kick, 'YXZ')
+    const danger =
+      g && !g.style && g.immune <= 0
+        ? 1 - tween(1, 7, Math.hypot(p.x - g.x, p.z - g.z))
+        : 0
+    this.u.dread.value = effect?.shade ?? (options.soft ? 0.17 : 0.45) * danger
     this.cam.getWorldDirection(this.u.aim.value)
+    const cut = options.soft ? 30 : (g?.cut ?? 30)
+    this.u.cut.value = cut
+    for (const { gl, x, base } of this.fixtureGlows)
+      gl.material.opacity =
+        base * tween(x - 0.34, x + 0.34, cut) * (1 - this.u.dread.value)
     this.u.flash.value = torch ? 1 : 0
     this.u.time.value = t
     this.u.brightness.value = options.light
+    for (let i = 0; i < this.tracks.length; i++)
+      this.tracks[i].visible = i < (effect?.tracks ?? 7)
     this.rain?.(dt)
     this.smoke?.(t)
     const ga = this.ghost
     ga.visible = !!g
     if (g) {
-      ga.position.set(g.x, 0, g.z)
-      ga.rotation.y = Math.atan2(p.x - g.x, p.z - g.z)
+      const ceiling = g.style === 'ceiling'
+      const watching =
+        g.style === 'watch' || g.style === 'pass' || g.delay > 0 || g.immune > 0
       const distance = Math.hypot(p.x - g.x, p.z - g.z)
-      const reach = Math.min(1, Math.max(0, (2.9 - distance) / 1.85))
+      const reach = g.surge ?? (watching ? 0 : 1 - tween(1.12, 3.1, distance))
+      const age = g.age ?? t
+      const rig = ga.userData.rig
+      ga.position.set(g.x, ceiling ? 2.92 : 0, g.z)
+      ga.rotation.set(
+        0,
+        Math.atan2(p.x - g.x, p.z - g.z),
+        ceiling ? Math.PI : 0,
+        'YXZ',
+      )
       lights.key.value.copy(this.cam.position)
-      lights.power.value = torch ? 1.75 : 0.72
+      lights.key.value.y -= 0.29
+      lights.power.value = (torch ? 1.6 : 0.64) + 0.44 * reach
       lights.sun.value = -0.08
       lights.haze.value.setRGB(0.053, 0.078, 0.091)
       lights.storm.value = 0
       lights.clock.value = t
-      ga.userData.rig.pose(t, reach, 315, 'hunt', false, 0)
+      if (watching || g.style) {
+        const lift = tween(0.55, 1.03, age)
+        rig.pose(
+          2.51 + age * 0.21,
+          reach,
+          315,
+          reach > 0 ? 'hunt' : 'listen',
+          false,
+          0,
+        )
+        rig.head.rotation.set(
+          0.46 - 0.76 * lift,
+          -0.16 + 0.14 * lift,
+          -0.53 + 0.89 * lift - 0.44 * reach,
+        )
+        if (g.style === 'pass') rig.chest.rotation.y = 0.63
+      } else {
+        rig.pose(t, reach, 315, 'hunt', false, 0)
+        rig.chest.rotation.x += 0.17 * (1 - reach)
+        rig.head.rotation.z +=
+          0.22 * Math.tanh(Math.sin(t * 3.15) * 5) * (1 - reach)
+      }
     }
     this.gl.render(this.scene, this.cam)
   }

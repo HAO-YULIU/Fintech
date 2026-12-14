@@ -4,7 +4,7 @@ export const surfaces = `
 varying vec3 pos,norm,tint;
 varying float mode;
 uniform vec3 aim,haze;
-uniform float flash,day,time,brightness,weather,ready;
+uniform float flash,day,time,brightness,weather,ready,dread,cut;
 uniform sampler2D grain,ao,patina;
 uniform vec4 bulbs[10];
 float noise(vec2 q){return texture2D(grain,q).r;}
@@ -60,12 +60,13 @@ void main(){
  vec3 sheen=vec3(0);
  for(int i=0;i<10;i++){
    float w=bulbs[i].w;
+   if(w<0.&&abs(bulbs[i].z)<.1)w*=smoothstep(-.34,.34,cut-bulbs[i].x);
    if(w==0.)continue;
    vec3 v=bulbs[i].xyz-pos;
    float dist2=dot(v,v);
    vec3 l=v*inversesqrt(max(.001,dist2));
    float pulse=w<0.?1.-.025*sin(time*11.+float(i)):.94+.06*sin(time*2.7+float(i));
-   float b=abs(w)*pulse/(.68+dist2);
+   float b=abs(w)*(1.-.94*dread)*pulse/(.68+dist2);
    vec3 col=w<0.?vec3(.57,.81,.795):vec3(1.,.413,.143);
    light+=col*b*(.14+max(0.,dot(l,N)));
    if(glossy){
@@ -82,6 +83,8 @@ void main(){
  vec3 c=base*light;
  if(glossy)c+=wet*(sheen+haze*pow(1.-abs(rd.y),4.)*.54)*mix(.41,1.,contact);
  if(mode>.5&&mode<1.5)c=base*(1.06+.022*sin(time*5.));
+ if(mode>.5&&mode<1.5&&abs(pos.z)<.18&&abs(pos.y-2.723)<.04)
+   c*=.035+.965*smoothstep(-.34,.34,cut-6.*floor(pos.x/6.+.5));
  if(mode>7.5){
    float shade=clamp(dot(N,-rd),0.,1.);
    c=tint*(.5+.71*shade)*(.85+.15*noise(uv*.42))+vec3(.31,.16,.03)*pow(shade,4.);
@@ -91,6 +94,9 @@ void main(){
  vec3 high=max(c-.64,vec3(0));
  c=min(c,vec3(.64))+high/(1.+high*2.8);
  float edge=1.-.42*(1.-beam);
+ float tunnel=clamp((1.-beam)*2.25,0.,1.);
+ c*=1.-dread*(.52+.32*tunnel);
+ c=mix(c,vec3(dot(c,vec3(.25,.63,.12)))*vec3(.67,.87,.99),.64*dread);
  gl_FragColor=vec4(c*brightness*edge,1.);
 }`
 

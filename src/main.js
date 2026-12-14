@@ -1,3 +1,4 @@
+import { Haunt, bearing } from './haunt.js'
 import { impact, knocks } from './motion.js'
 import { warmFaces } from './performance.js'
 import { MenuTap } from './controls.js'
@@ -74,7 +75,8 @@ function put(k, v) {
     toast('此瀏覽器無法保留存檔。')
   }
 }
-const sound = new Sound(),
+const haunt = new Haunt(),
+  sound = new Sound(),
   opts = get('options', {
     volume: 0.68,
     light: 1.08,
@@ -93,7 +95,7 @@ let saved = get('game', null),
   resume = null,
   torch = false,
   toastTime
-let surpriseAt = 0,
+let impactTime = 0,
   cinema = null,
   waitFor = 0,
   wp = null,
@@ -136,6 +138,7 @@ function stopMovement() {
   $('#joystick').classList.remove('run')
 }
 function show(type, html = '', bg) {
+  if (type !== 'dead') impactTime = 0
   mode = type
   stopMovement()
   document.body.className = type === 'play' ? 'playing' : ''
@@ -195,7 +198,7 @@ function title() {
       btn('guide', '操作說明', '') +
       '</nav></div></div><footer class="foot"><span>' +
       ico('headset') +
-      ' 建議戴上耳機　·　含突發驚嚇與追逐</span><b>紀映禾篇　／　' +
+      ' 建議戴上耳機　·　含貼臉驚嚇與追逐</span><b>紀映禾篇　／　' +
       collected.length +
       ' 之 4</b></footer></div>',
     'tea',
@@ -220,7 +223,7 @@ function newGame() {
       row(
         btn('left', '〈 左聲道'),
         btn('right', '右聲道 〉'),
-        btn('settings', '調整音量'),
+        btn('settings', '音量與驚嚇設定'),
       ) +
       '<p class="small">各難度共用相同劇情。含近距離驚嚇、追逐與失親情節。劇中社團、廟宇及事件皆為虛構。' +
       (saved ? '開始新故事將取代上一次進度，已解鎖結局會保留。' : '') +
@@ -235,6 +238,7 @@ function settings() {
     ['light', '亮度', 0.75, 1.75],
     ['sense', '轉向靈敏度', 0.4, 2.25],
     ['bob', '行走晃動'],
+    ['soft', '減弱探索突襲與受傷特寫'],
     ['assist', '聲音方向提示'],
     ['nav', '探索引導'],
   ]
@@ -490,6 +494,7 @@ function current() {
   return steps[state.i]
 }
 function restore(s) {
+  if (!state || s.i === 0) haunt.reset()
   state = structuredClone(s)
   if (!view) {
     try {
@@ -519,14 +524,14 @@ function restore(s) {
       delay: difficulties[state.d].delay,
       immune: 0,
       hurt: false,
-      sfx: 0,
+      sfx: now + 1.12,
       route: [],
       at: 0,
     }
-    sound.ghost(0.28)
+    sound.ghost(bearing({ x, z, yaw }, spirit).pan)
   }
   threat = 0
-  surpriseAt = 0
+  impactTime = 0
   let [x, z, yaw] = state.pos
   p = { x, z, yaw, pitch: 0 }
   torch = night(state.i) && state.i < 28
@@ -535,6 +540,7 @@ function restore(s) {
   if (run) toast('沙——踏、踏。快跑！', 1600)
 }
 function refresh() {
+  haunt.enter()
   nav = view.rebuild(state.zone, state.i)
   if (!nav.clear(p.x, p.z)) {
     let q = nav.path(p, p)[0]
@@ -1020,48 +1026,12 @@ function navigation() {
   if (now > guideUntil) $('#guide').textContent = ''
 }
 function scare() {
+  if (opts.soft) {
+    sound.horror('wet', 0, 0.68)
+    return
+  }
   sound.shock()
-  $('#scare')?.remove()
-  const d = document.createElement('div')
-  d.id = 'scare'
-  d.innerHTML =
-    '<svg viewBox="0 0 640 400" style="width:100%;height:100%;stroke:none" preserveAspectRatio="xMidYMid slice"><defs><radialGradient id="skin"><stop stop-color="#b4af92"/><stop offset="1" stop-color="#101415"/></radialGradient><filter id="dust"><feTurbulence baseFrequency=".28" numOctaves="4" result="noise"/><feComposite in="noise" in2="SourceGraphic" operator="in" result="grain"/><feBlend in="SourceGraphic" in2="grain" mode="multiply"/></filter></defs><g transform="rotate(13 320 200)" filter="url(#dust)"><ellipse cx="320" cy="196" rx="168" ry="245" fill="url(#skin)"/><ellipse cx="320" cy="356" rx="43" ry="82" fill="#080404"/>' +
-    [251, 389]
-      .map(
-        (x) =>
-          '<ellipse cx="' +
-          x +
-          '" cy="158" rx="47" ry="29" fill="#111010"/><ellipse cx="' +
-          x +
-          '" cy="157" rx="27" ry="16" fill="#bcb9a5"/><circle cx="' +
-          x +
-          '" cy="157" r="16" fill="#000"/><circle cx="' +
-          (x + 3) +
-          '" cy="152" r="3" fill="#fff"/>',
-      )
-      .join('') +
-    Array.from(
-      { length: 41 },
-      (_, j) =>
-        '<path stroke="#080807" stroke-width="' +
-        (j % 7) +
-        '" d="M' +
-        (135 + 9 * j) +
-        ' -55 q ' +
-        (j < 23 ? -66 : 63) +
-        ' 140 ' +
-        (j < 23 ? -110 : 100) +
-        ' 485"/>',
-    ).join('') +
-    '</g></svg>'
-  d.style.backgroundImage = 'url(/media/mother.webp)'
-  d.style.backgroundSize = 'max(265vw,265vh) auto'
-  d.style.backgroundPosition = '91% 38%'
-  const hide = new Image()
-  hide.onload = () => d.replaceChildren()
-  hide.src = '/media/mother.webp'
-  document.body.append(d)
-  setTimeout(() => d.remove(), 780)
+  impactTime = 0.64
 }
 function intrusion() {
   const spots = {
@@ -1084,7 +1054,7 @@ function intrusion() {
     delay: difficulties[state.d].delay,
     immune: 0,
     hurt: false,
-    sfx: 0,
+    sfx: now + 1.12,
     route: [],
     at: 0,
     refuge: { x: a, z: b, name: '避開她', refuge: true },
@@ -1093,7 +1063,7 @@ function intrusion() {
   play()
   $('#task').textContent = '放下機關，先躲開她！'
   toast('跟著提示跑，離開她的視線。')
-  sound.ghost(0.6)
+  sound.ghost(bearing(p, spirit).pan)
 }
 function chase(dt) {
   const g = spirit
@@ -1102,7 +1072,28 @@ function chase(dt) {
   g.immune -= dt
   const D = dist(p, g),
     dir = Math.atan2(g.x - p.x, p.z - g.z) - p.yaw
-  if (now > g.sfx) {
+  // The corridor goes dark from the stairs toward the refuge. Only the
+  // fixtures change. The player's torch, map and exit markers stay available.
+  if ((state.i === 7 || state.i === 15) && !g.refuge) {
+    const previous = g.cut ?? 18
+    g.cut = Math.min(
+      previous,
+      Math.max(-5, 13.3 - Math.max(0, 1.6 - g.delay) * 4.1),
+    )
+    for (const x of [12, 6, 0]) {
+      if (previous > x && g.cut <= x)
+        sound.horror('breaker', bearing(p, { x, z: 0 }).pan, 0.8)
+    }
+  }
+  if (g.immune <= 0 && D < 7 && now >= (g.heartAt || 0)) {
+    sound.horror(
+      'heart',
+      0,
+      clamp(1 - D / 9, 0.24, 0.92) * (opts.soft ? 0.55 : 1),
+    )
+    g.heartAt = now + 0.47 + 0.075 * D
+  }
+  if (now > g.sfx && g.immune <= 0) {
     sound.ghost(Math.sin(dir), clamp(6 / (D + 2), 0.32, 0.91))
     g.sfx = now + clamp(0.94 + 0.057 * D, 1.03, 1.94)
   }
@@ -1147,6 +1138,7 @@ function chase(dt) {
         '失去意識',
         null,
       )
+      if (impactTime > 0) document.body.classList.add('caught')
     } else {
       g.hurt = true
       g.immune = 3.3
@@ -1304,7 +1296,16 @@ overlay.addEventListener('input', (e) => {
   sound.volume(opts.volume)
   put('options', opts)
   if (view && state && k === 'light')
-    view.draw(p, spirit, opts, now, 0, 0, torch)
+    view.draw(
+      p,
+      spirit,
+      opts,
+      now,
+      0,
+      0,
+      torch,
+      state.i <= 5 ? { tracks: Math.floor(haunt.trail) } : null,
+    )
 })
 function aim(dx, dy) {
   p.yaw += dx * 0.0038 * opts.sense
@@ -1484,6 +1485,12 @@ function loop(ms) {
   prev = ms
   if (document.hidden || (backgrounded && ['play', 'mechanism'].includes(mode)))
     return requestAnimationFrame(loop)
+  if (impactTime > 0 && (mode === 'play' || mode === 'dead')) {
+    impactTime = Math.max(0, impactTime - dt)
+    view.contact(1 - impactTime / 0.64, opts)
+    if (impactTime === 0) document.body.classList.remove('caught')
+    return requestAnimationFrame(loop)
+  }
   if (mode === 'opening') rollOpening(movieDt)
   else if (mode === 'film' && cinema) rollFilm(movieDt)
   if (mode === 'play') {
@@ -1491,24 +1498,19 @@ function loop(ms) {
     movement(dt)
     navigation()
     chase(dt)
-    if (mode === 'play' && spirit && near === target && dist(p, target) < 1.4)
+    if (
+      mode === 'play' &&
+      !impactTime &&
+      spirit &&
+      near === target &&
+      dist(p, target) < 1.4
+    )
       attempt()
     if (mode === 'play') {
-      let glimpse = null
-      if (
-        state.i === 5 &&
-        state.zone === 'inn' &&
-        p.x > -4 &&
-        p.x < 6 &&
-        p.z > -2
-      ) {
-        if (!surpriseAt) {
-          surpriseAt = now + 0.84
-          sound.knock(1)
-        }
-        if (now < surpriseAt) glimpse = { x: 9.6, z: 0.26 }
-      }
-      view.draw(p, spirit || glimpse, opts, now, dt, bob, torch)
+      const effect = spirit
+        ? null
+        : haunt.update(state, p, nav, dt, sound, opts.soft)
+      view.draw(p, spirit || effect?.figure, opts, now, dt, bob, torch, effect)
     }
   } else if (
     mode === 'mechanism' &&
