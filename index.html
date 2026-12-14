@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
+    />
+    <meta name="theme-color" content="#080e0f" />
+    <meta
+      name="description"
+      content="南投山上的團圓宴。十二個人上山，點名時卻只剩十個。戴上耳機，聽見她就跑。"
+    />
+    <link rel="icon" href="/listen.svg" />
+    <link rel="preload" href="/media/tea.webp" as="image" />
+    <title>聽 | 第八桌</title>
+  </head>
+  <body>
+    <canvas id="world" aria-label="第一人稱遊戲場景"></canvas>
+    <div id="screen"></div>
+    <div id="rain"></div>
+    <div id="shade"></div>
+    <div id="hud" hidden>
+      <div id="info">
+        <span id="place"></span>
+        <div id="task"></div>
+        <div id="hearts"></div>
+      </div>
+      <div class="tools" id="actions"></div>
+      <div id="reticle"></div>
+      <div id="target"></div>
+      <div id="joystick"><b></b></div>
+      <button id="act" class="primary"></button>
+      <div id="guide"></div>
+      <div id="warn"></div>
+    </div>
+    <section id="overlay"></section>
+    <div id="damage"></div>
+    <div id="toast" role="status"></div>
+    <noscript>請開啟 JavaScript 以遊玩《聽》。</noscript>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
