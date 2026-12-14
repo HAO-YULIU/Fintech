@@ -21,16 +21,16 @@ const paint = new T.ShaderMaterial({
   vertexShader: `
 attribute vec4 dye;
 varying vec4 pigment;
-varying vec3 vPos, vNormal;
+varying vec3 vPos, vNormal, rest;
 void main(){
- pigment=dye;
+ pigment=dye;rest=position;
  vPos=(modelMatrix*vec4(position,1.)).xyz;
  vNormal=normalize((vec4(normalMatrix*normal,0.)*viewMatrix).xyz);
  gl_Position=projectionMatrix*viewMatrix*vec4(vPos,1.);
 }`,
   fragmentShader: `
 varying vec4 pigment;
-varying vec3 vPos, vNormal;
+varying vec3 vPos, vNormal, rest;
 uniform float clock,power,sun,storm;
 uniform vec3 key,haze;
 float hash(vec2 p){
@@ -52,7 +52,7 @@ void main(){
  float mode=pigment.w;
  vec3 c=pigment.rgb;
  vec2 uv=vPos.xy+vPos.z*vec2(.46,.73);
- if(mode>1.5){
+ if(mode>1.5&&mode<3.5){
   uv=abs(N.y)>.55?vPos.xz:(abs(N.x)>.56?vPos.zy:vPos.xy);
   vec2 p=mode>2.5?uv*vec2(9.,1.3):uv*4.7;
   float stain=noise(p)*.42+noise(p*5.)*.24+noise(p*21.)*.18;
@@ -64,6 +64,41 @@ void main(){
  lit+= (c*(.13+max(.0,dot(N,L)))+spec*.14)*vec3(1.,.66,.43)*power/(.62+s*.36);
  lit+=(.15*rim+c*(.39+.46*sun)+.13*pow(max(.0,dot(N,normalize(V+back))),18.))*cool*max(.0,dot(N,back))*(1.+storm);
  lit+=storm*vec3(.12,.18,.2)*c;
+ if(mode>3.5){
+   vec2 st=rest.xy+rest.z*vec2(.53,.29);
+   float keyLight=power/(.78+.37*s);
+   float wrap=smoothstep(-.47,1.,dot(N,L));
+   float edge=max(0.,dot(N,back));
+   vec3 sky=vec3(.255,.32,.37)+sun*.24;
+   vec3 bounce=vec3(.93,.725,.58)*keyLight;
+   if(mode>5.5&&mode<6.5){
+     float streak=noise(vec2(st.x*790.,st.y*81.));
+     float sheen=pow(1.-abs(dot(normalize(V+L),N)-.57),8.);
+     lit=c*(sky+.72*wrap*bounce+.32*cool*edge)*(.7+.55*streak);
+     lit+=cool*(.013+.067*sheen+.041*rim)*(.44+.74*streak)*(.5+edge);
+   }else if(mode>4.5&&mode<5.5){
+     float pore=noise(st*530.)-.5;
+     lit=c*(sky+(.23+.72*wrap)*bounce+.34*edge*cool)*(.96+.07*pore);
+     lit+=vec3(.08,.031,.018)*(1.-wrap)*keyLight+.022*spec;
+   }else{
+     float fold=noise(st*vec2(74.,14.))-.5;
+     float nap=noise(st*393.);
+     if(mode>6.5){
+       vec2 tile=st*24.;
+       tile.x+=.46*floor(tile.y);
+       vec2 p=fract(tile)-.5;
+       p+=.27*(hash(floor(tile))-.5);
+       float rad=length(p);
+       float petal=sin(atan(p.y,p.x)*5.+hash(floor(tile))*6.);
+       c=mix(c,c*vec3(.71,.45,.42),.8*(1.-smoothstep(.11,.17,rad-.052*petal)));
+       c*=.82+.22*noise(st*37.);
+     }
+     float fresnel=.063*rim+.02*spec;
+     lit=c*(sky*(.74+.23*N.y)+bounce*(.12+.91*wrap)+cool*.45*edge);
+     lit=lit*(.81+.22*nap+.24*fold)+fresnel*cool*(.37+edge);
+   }
+   lit+=storm*(.11+.21*edge)*cool;
+ }
  lit*=damp;
  if(sun<0.)lit*=vec3(.55,.79,.92);
  if(mode>.5&&mode<1.5) lit=c*(.88+.12*power)*(sun<0.?.46:1.);
@@ -73,7 +108,7 @@ void main(){
 }`,
 })
 export const lights = paint.uniforms
-function mesh(root, geo, c, x, y, z, kind = 0) {
+export function mesh(root, geo, c, x, y, z, kind = 0) {
   const tint = new T.Color(c).convertLinearToSRGB()
   const count = geo.attributes.position.count,
     colors = new Float32Array(count * 4)
@@ -143,9 +178,11 @@ export function weld(root) {
     (m) => m.material === paint && !m.userData.move,
   )
   if (rigid.length < 2) return
+  const indexed = rigid.every((m) => m.geometry.index)
   const geos = rigid.map((m) => {
     m.updateMatrix()
-    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry
+    const g =
+      !indexed && m.geometry.index ? m.geometry.toNonIndexed() : m.geometry
     root.remove(m)
     return g.applyMatrix4(m.matrix)
   })
@@ -219,7 +256,7 @@ void main(){
  
  col+=vec3(.006,.016,.021)*(1.-col.g);
  col*=1.-.55*dot(uv-.5,uv-.5);
- gl_FragColor=vec4((col+(grain-.5)*.043)*fade,1.);
+ gl_FragColor=vec4((col+(grain-.5)*.029)*fade,1.);
 }`
 export class Lens {
   constructor(gl) {
@@ -270,7 +307,7 @@ export class Lens {
     } = params
     const { width: w, height: h } = gl.domElement,
       aspect = w / h
-    const scale = Math.min(1, Math.sqrt(880000 / (w * h)))
+    const scale = Math.min(1, Math.sqrt(1536000 / (w * h)))
     rt.setSize(Math.max(2, (w * scale) | 0), Math.max(2, (h * scale) | 0))
     eye.position.set(...from)
     eye.up.set(Math.sin(roll), Math.cos(roll), 0)

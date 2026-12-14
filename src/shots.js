@@ -158,6 +158,7 @@ export const shots = [
   [473, 'store', 'children', '林巧茵', '張祐丞'],
   [474, 'store', 'shoe'],
   [477, 'store', 'comfort', '吳采霖', '媽媽'],
+  [478, 'store', 'embrace', '媽媽', '吳采霖', '張祐丞', '林巧茵'],
   [480, 'store', 'children', '林巧茵', '吳采霖', '張祐丞'],
   [482, 'feast', 'wide'],
   [484, 'feast', 'depart', '莊柏勻', '游昀蓁'],

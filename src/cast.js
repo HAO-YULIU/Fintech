@@ -1,25 +1,32 @@
+import { dress, limbsFor } from './tailor.js'
+import { groom } from './hair.js'
 import { travel, lunge } from './motion.js'
 import { expression } from './performance.js'
 import { Quaternion, Vector3 } from 'three'
-import { group, tube, form, ball, wire, box, weld, pi } from './lens.js'
+import { group, form, ball, weld, pi } from './lens.js'
 import { tween } from './shots.js'
 
 const palette = {
-  紀映禾: 0x882c38,
-  蘇以棠: 0xc4733d,
-  媽媽: 0xe7dab7,
+  洪凱浚: 0x354950,
+  莊柏勻: 0x82674f,
+  賴文欽: 0x73342e,
+  石添福: 0x4b5a64,
+  男人: 0x413b39,
+  紀映禾: 0x632631,
+  蘇以棠: 0x944328,
+  媽媽: 0xd3b899,
   女人: 0x67665a,
   米米: 0xe7ab76,
   林巧茵: 0xc87d73,
   吳采霖: 0x8a9080,
   張祐丞: 0x7e9f9c,
-  游昀蓁: 0xe2b038,
+  游昀蓁: 0xbe963c,
   邵承岳: 0x35435a,
   廖孟珊: 0x73775f,
   外婆: 0x925b54,
   邱春綢: 0x694e62,
   邵知芸: 0x4d6a82,
-  江沛瑄: 0x67918e,
+  江沛瑄: 0xb6c7cb,
 }
 const { sin, cos } = Math
 // Two-bone solve in chest space so wrists meet the head and practical props.
@@ -53,33 +60,10 @@ function reach({ arm, elbow, hand, s }, x, y, z, strength, table = false) {
   hand.quaternion.slerp(lower.invert().multiply(wrist), strength)
 }
 function portrait(parent, name, skin, hair, ghost, male, old, kid) {
-  const head = group(parent, 0, 0.628, 0)
-  head.scale.setScalar(kid ? 1.26 : 1.089)
+  const head = group(parent, 0, 0.618, 0)
+  head.scale.setScalar(kid ? 1.31 : 1.12)
   const base = group(head, 0, 0.035, 0.014)
   const animateFace = expression(base, name, kid, ghost)
-  const locks = []
-  // Swept fringe overlaps the scalp and the upper edge of the portrait.
-  for (let i = -15; i <= 15; i++) {
-    const r = i / 15,
-      x = r * 0.063
-    wire(
-      base,
-      i % 4 ? hair : old ? 0x645e53 : 0x2c211e,
-      [
-        [x * 0.3, 0.116, 0.026],
-        [x * 0.73, 0.089, 0.074 - 0.013 * r * r],
-        [x, 0.055, 0.096 - 0.016 * r * r],
-        [
-          x * 1.14 + 0.006,
-          0.032 - 0.016 * r * r + 0.003 * sin(i * 4),
-          0.096 - 0.018 * r * r,
-        ],
-      ],
-      0.005,
-      0,
-      true,
-    )
-  }
   form(base, skin, [
     [-0.104, 0.009, 0.024, 0.036],
     [-0.093, 0.034, 0.046, 0.014],
@@ -92,132 +76,7 @@ function portrait(parent, name, skin, hair, ghost, male, old, kid) {
   ])
   for (const s of [-1, 1])
     ball(base, skin, s * 0.072, -0.024, 0.002, 0.01, 0.021, 0.011)
-  ball(base, hair, 0, 0.043, -0.028, 0.09, 0.093, 0.097)
-  ball(base, hair, 0, -0.01, -0.066, 0.09, 0.115, 0.07)
-  const bob = name === '蘇以棠' || name === '廖孟珊'
-  for (let s of [-1, 1]) {
-    for (let i = 0; i < 9; i++) {
-      const k = i / 8
-      let front = 0.095 - 0.137 * k
-      let len = male
-        ? 0.032
-        : ghost
-          ? 0.3 + 0.11 * sin(i * 3 + s)
-          : bob
-            ? 0.16 + 0.028 * sin(i)
-            : 0.112
-      const t = group(base, 0, 0.108, 0)
-      const x = s * (0.072 + k * 0.018)
-      const line = [
-        [0.009 * s, 0.007, 0.019],
-        [s * 0.05, -0.016, 0.069 - k * 0.09],
-        [x, -0.07, front * 0.76],
-        [x * 1.035, -0.132, front * 0.63],
-        [x * 0.96, -len - 0.079, front * 0.58 - 0.022],
-      ]
-      if (ghost) {
-        line[3][2] += 0.046
-        line[4][2] += 0.065 + 0.03 * cos(i)
-        line[3][0] *= 0.79
-        line[2][0] *= 0.82
-      }
-      wire(
-        t,
-        i % 3 ? hair : old ? 0x949387 : ghost ? 0x252424 : 0x392b27,
-        line,
-        ghost ? 0.008 : 0.014,
-      )
-      if (!male && i < 2) {
-        wire(
-          t,
-          hair,
-          [
-            [0, 0.01, 0.02],
-            [x * 0.52, -0.043, 0.087],
-            [x * 0.75, -0.123, 0.077],
-            [x * 0.69, -0.18, 0.068],
-          ],
-          0.002,
-        )
-      }
-      weld(t)
-      if (ghost || i < 2) locks.push(t)
-    }
-    if (!male && !kid) {
-      for (let k = 0; k < 15; k++) {
-        const r = k / 14
-        wire(
-          base,
-          k % 5 ? hair : 0x30211e,
-          [
-            [0.002 * s, 0.122, 0.021],
-            [s * (0.02 + 0.019 * r), 0.098, 0.065],
-            [s * (0.021 + 0.038 * r), 0.072, 0.088 - r * 0.022],
-            [s * (0.054 + 0.019 * r), 0.035, 0.081 - r * 0.022],
-            [s * (0.066 + 0.018 * r), -0.014 - 0.06 * r, 0.064 - r * 0.014],
-          ],
-          0.003 + 0.003 * r,
-        )
-      }
-    }
-    if (male || kid)
-      for (let k = 0; k < 5; k++) {
-        const x = s * (k + 0.3) * 0.014
-        wire(
-          base,
-          hair,
-          [
-            [0, 0.104, 0.037],
-            [x, 0.071, 0.08],
-            [x + 0.009, 0.023 + 0.008 * sin(k * 5), 0.084 - k * 0.004],
-          ],
-          0.012,
-        )
-      }
-    if (name === '林巧茵' || name === '米米')
-      ball(base, hair, s * 0.09, 0.032, -0.055, 0.033, 0.044, 0.046)
-  }
-  if (!male && !ghost && !bob && !kid) {
-    ball(base, hair, 0, -0.082, -0.136, 0.06, 0.06, 0.061)
-    if (!old) ball(base, hair, 0, -0.176, -0.142, 0.048, 0.117, 0.046)
-  }
-  if (name === '蘇以棠')
-    box(
-      base,
-      0xffcc53,
-      0.079,
-      0.026,
-      0.059,
-      0.012,
-      0.008,
-      0.048,
-      0.003,
-    ).rotation.x = 0.38
-  if (name === '紀映禾') {
-    for (let i = 0; i < 10; i++) {
-      const x = 0.098 + 0.015 * sin(i * 2),
-        y = 0.575 - i * 0.034,
-        z = -0.129 + 0.287 * Math.min(1, i / 4)
-      ball(parent, hair, x, y, z, 0.037 - i * 0.0014, 0.049, 0.036).rotation.z =
-        sin(i) * 0.51
-    }
-  }
-  if (ghost)
-    for (let i = 0; i < 19; i++) {
-      let x = Math.sin(i * 13.78) * 0.065
-      wire(
-        base,
-        hair,
-        [
-          [x * 0.4, 0.112, 0.065],
-          [x * 0.88, 0.037, 0.094],
-          [x + 0.007 * sin(i), -0.036, 0.102],
-          [x - 0.012 * cos(i), -0.184 - 0.083 * sin(i), 0.106],
-          [x - 0.04 * sin(i), -0.33 - 0.092 * cos(i * 3), 0.14],
-        ],
-        0.0007 + (i % 5) * 0.00034,
-      )
-    }
+  const locks = groom(base, parent, name, hair, ghost, male, old, kid)
   weld(base)
   return { head, animateFace, locks }
 }
@@ -226,8 +85,8 @@ export function actor(root, name, slot) {
     male = /岳|浚|勻|欽|福|男人|祐丞/.test(name)
   const old = /外婆|春綢|添福/.test(name),
     kid = /米米|巧茵|采霖|祐丞/.test(name)
-  const skin = ghost ? 0x94a597 : old ? 0xc79a77 : male ? 0xc68d6b : 0xe9b396
-  const hair = old ? 0x5e5c58 : name === '蘇以棠' ? 0x482719 : 0x141315
+  const skin = ghost ? 0x94a597 : old ? 0xc79a77 : male ? 0xc68d6b : 0xd0a38c
+  const hair = old ? 0x625d53 : name === '蘇以棠' ? 0x482719 : 0x141315
   const coat = palette[name] || 0x5d746d,
     pants = ghost ? 0x3f3c36 : 0x292932
   const base = group(root),
@@ -243,162 +102,24 @@ export function actor(root, name, slot) {
   base.scale.setScalar(height)
   const pelvis = group(base, 0, 0.855, 0),
     chest = group(pelvis)
-  const short = ghost || name === '媽媽' || old || kid
+  const short = ghost || name === '媽媽' || old || kid || name === '江沛瑄'
   const breadth = male ? 1.13 : 1
-  form(chest, coat, [
-    [-0.082, 0.167, 0.115],
-    [-0.05, 0.17, 0.12],
-    [0.086, 0.148, 0.103],
-    [0.27, 0.156, 0.112],
-    [0.36, 0.169, 0.129, 0.008],
-    [0.439, 0.18 * breadth, 0.097],
-    [0.475, 0.164 * breadth, 0.082],
-    [0.518, 0.061, 0.068],
-    [0.519, 0.005, 0.005],
-  ])
-  tube(chest, skin, 0, 0.535, 0, 0.043, 0.143, 0.056)
-  const trim = ghost ? 0x403d38 : short ? 0x925240 : coat
-  form(chest, trim, [
-    [0.5, 0.082, 0.076],
-    [0.51, 0.079, 0.073],
-    [0.525, 0.061, 0.065],
-    [0.53, 0.047, 0.052],
-  ])
-  if (!short) {
-    form(
-      chest,
-      0xcfc4ab,
-      [
-        [-0.056, 0.054, 0.016, 0.112],
-        [0.112, 0.047, 0.02, 0.101],
-        [0.251, 0.055, 0.015, 0.113],
-        [0.346, 0.053, 0.016, 0.131],
-        [0.434, 0.071, 0.015, 0.099],
-        [0.489, 0.05, 0.014, 0.076],
-      ],
-      16,
-    )
-    for (let s of [-1, 1]) {
-      wire(
-        chest,
-        coat,
-        [
-          [s * 0.065, 0.508, 0.032],
-          [s * 0.087, 0.454, 0.094],
-          [s * 0.054, 0.383, 0.132],
-          [s * 0.058, 0.26, 0.114],
-          [s * 0.044, 0.095, 0.113],
-          [s * 0.046, -0.06, 0.12],
-        ],
-        0.013,
-      )
-      box(chest, coat, s * 0.107, 0.305, 0.097, 0.075, 0.09, 0.016, 0.006)
-      box(chest, 0x443433, s * 0.107, 0.324, 0.108, 0.065, 0.005, 0.004)
-    }
-    ball(chest, coat, 0, 0.416, -0.103, 0.178, 0.095, 0.08)
-  } else {
-    for (const side of [-1, 1]) {
-      wire(
-        chest,
-        trim,
-        [
-          [0, 0.49, 0.082],
-          [side * 0.052, 0.444, 0.096],
-          [side * 0.094, 0.466, 0.079],
-          [side * 0.069, 0.511, 0.043],
-        ],
-        0.006,
-      )
-    }
-    for (let i = 0; i < 28; i++) {
-      const x = sin(i * 67.36) * 0.127,
-        y = ((i * 0.0931) % 0.41) + 0.016
-      const z =
-        (0.113 + 0.026 * Math.exp(-((y - 0.35) ** 2) / 0.005)) *
-        Math.sqrt(1 - (x / 0.168) ** 2)
-      if (!ghost)
-        for (let j = 0; j < 5; j++) {
-          ball(
-            chest,
-            0xab745b,
-            x + 0.009 * sin(j * 1.257),
-            y + 0.009 * cos(j * 1.257),
-            z,
-            0.005,
-            0.005,
-            0.003,
-            0,
-            6,
-          )
-        }
-      ball(
-        chest,
-        ghost ? 0x64594c : 0x965744,
-        x,
-        y,
-        z,
-        0.007,
-        0.007,
-        0.002,
-        0,
-        6,
-      )
-    }
-  }
+  const fabric = dress(chest, name, skin, coat, breadth, short, ghost, kid)
   const face = portrait(chest, name, skin, hair, ghost, male, old, kid)
   const limbs = [-1, 1].map((s) => {
-    const arm = group(chest, s * 0.18 * breadth, 0.421, 0)
-    const hem = short ? -0.144 : -0.279
-    form(arm, coat, [
-      [hem, 0.055, 0.057],
-      [hem + 0.008, 0.057, 0.059],
-      [hem + 0.015, 0.055, 0.057],
-      [hem + 0.023, 0.057, 0.058],
-      [-0.079, 0.063, 0.07],
-      [-0.04, 0.069, 0.078],
-      [0.012, 0.071, 0.079],
-      [0.041, 0.06, 0.068],
-      [0.061, 0.032, 0.045],
-      [0.066, 0.003, 0.004],
-    ])
-    if (short) tube(arm, skin, 0, -0.21, 0, 0.047, 0.151, 0.035)
-    const elbow = group(arm, 0, -0.277, 0)
-    const sleeve = short ? skin : coat
-    ball(elbow, sleeve, 0, 0, 0, 0.049, 0.05, 0.047)
-    tube(
-      elbow,
-      sleeve,
-      0,
-      -0.118,
-      0,
-      short ? 0.043 : 0.051,
-      0.236,
-      short ? 0.025 : 0.04,
+    const limb = limbsFor(
+      chest,
+      pelvis,
+      s,
+      breadth,
+      coat,
+      pants,
+      skin,
+      fabric,
+      short,
+      ghost,
     )
-    const hand = group(elbow, 0, -0.24, 0)
-    ball(hand, skin, 0, -0.042, 0, 0.023, 0.063, 0.042)
-    for (let i = 0; i < 4; i++) {
-      const l = [0.033, 0.041, 0.043, 0.036][i]
-      ball(
-        hand,
-        skin,
-        -s * 0.003,
-        -0.082 - l * 0.7,
-        (i - 1.5) * 0.017,
-        0.009,
-        l,
-        0.009,
-        0,
-        8,
-      ).rotation.z = -s * 0.17
-    }
-    ball(hand, skin, -s * 0.017, -0.054, 0.037, 0.013, 0.04, 0.015).rotation.x =
-      -0.56
-    const thigh = group(pelvis, s * 0.086, 0, 0),
-      knee = group(thigh, 0, -0.407, 0)
-    tube(thigh, pants, 0, -0.192, 0, 0.084, 0.419, 0.063)
-    ball(knee, pants, 0, 0, 0, 0.067, 0.07, 0.068)
-    tube(knee, pants, 0, -0.175, 0, 0.066, 0.37, 0.049)
+    const { arm, elbow, hand, thigh, knee } = limb
     ball(knee, ghost ? skin : 0x252321, 0, -0.383, 0.044, 0.053, 0.051, 0.116)
     if (ghost)
       for (let j = 0; j < 5; j++)
@@ -415,7 +136,7 @@ export function actor(root, name, slot) {
           8,
         )
     ;[hand, elbow, arm, thigh, knee].forEach(weld)
-    return { arm, elbow, hand, thigh, knee, s }
+    return limb
   })
   weld(chest)
   const { head, animateFace, locks } = face
@@ -447,7 +168,9 @@ export function actor(root, name, slot) {
         ? tween(2.74, 2.86, t) - 0.24 * tween(2.86, 3.12, t)
         : 0
     pelvis.rotation.y = 0.105 * stride
-    const seated = ['meal', 'comfort', 'ride', 'shrink'].includes(action)
+    const seated = ['meal', 'comfort', 'ride', 'shrink', 'embrace'].includes(
+      action,
+    )
     const crouch =
       n === 88
         ? tween(0, 0.69, u)
@@ -492,6 +215,19 @@ export function actor(root, name, slot) {
       'YXZ',
     )
     if (action === 'listen') head.rotation.z = -0.58
+    const closeIn = tween(0.08, 2.36, t)
+    if (action === 'embrace') {
+      chest.rotation.x += kid ? 0.14 * closeIn : 0.26 * closeIn
+      head.rotation.set(
+        kid ? 0.09 : 0.37 * closeIn,
+        kid ? 0 : -0.09,
+        0.13 * closeIn,
+      )
+    }
+    if (action === 'comfort') {
+      head.rotation.x += kid ? -0.1 : 0.12
+      if (n === 386 || n === 387) chest.rotation.z -= side * 0.19 * closeIn
+    }
     const glance = Math.sin(a * 1.67 + slot * 5)
     const blink = ghost
       ? 0
@@ -598,7 +334,7 @@ export function actor(root, name, slot) {
         reach(limb, 0.037, 0.584, 0.144, k)
         hand.rotateY(s * 1.43 * k)
       }
-      if (action === 'meal' || action === 'comfort') {
+      if (action === 'meal') {
         if (!((n === 10 && kid) || (n === 174 && old))) {
           reach(
             limb,
@@ -609,22 +345,49 @@ export function actor(root, name, slot) {
             true,
           )
           hand.rotateY(s * 1.32)
-          if (
-            slot === 1 &&
-            s === -1 &&
-            (action === 'comfort' || [6, 172].includes(n))
-          ) {
-            reach(
-              limb,
-              0.302,
-              action === 'comfort' ? 0.535 : 0.416,
-              0.28,
-              sin(pi * u),
-            )
+          if (slot === 1 && s === -1 && [6, 172].includes(n)) {
+            reach(limb, 0.302, 0.416, 0.28, sin(pi * u))
           }
         }
       }
       if (action === 'call' && s === 1) reach(limb, 0.136, 0.575, 0.033, 1)
+      if (action === 'embrace') {
+        if (kid) reach(limb, 0.082, 0.17, 0.165, 1, true)
+        else {
+          reach(
+            limb,
+            0.451 - 0.242 * closeIn,
+            0.439 + 0.108 * closeIn + 0.022 * s,
+            0.352 + 0.019 * closeIn,
+            1,
+            true,
+          )
+          hand.rotateX(0.24)
+          hand.rotateY(-s * 1.12)
+        }
+      }
+      if (action === 'comfort') {
+        reach(limb, 0.108, 0.132 + 0.018 * beat, 0.186, 1, true)
+        hand.rotateY(s * 1.44)
+        if (slot === 1 && s === -1) {
+          const tie = n === 468 || n === 469
+          const hug = n === 386 || n === 387
+          const k = hug
+            ? closeIn
+            : tie
+              ? tween(0.08, 1.52, t)
+              : Math.sin(pi * u)
+          reach(
+            limb,
+            tie ? 0.319 : hug ? 0.27 : 0.295,
+            tie ? 0.402 + 0.012 * sin(8 * t) : hug ? 0.418 : 0.332,
+            tie ? 0.191 : hug ? 0.135 : 0.135,
+            k,
+            true,
+          )
+        }
+      }
+      limb.bend()
     }
   }
   return { base, chest, head, pose, height, name, limbs }

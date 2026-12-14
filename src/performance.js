@@ -11,7 +11,7 @@ const parts = {
   女人: 'mother1',
   蘇以棠: 'pair1',
   游昀蓁: 'students0',
-  莊柏勻: 'students1',
+  莊柏勻: 'memory7',
   邵承岳: 'students2',
   江沛瑄: 'students3',
   外婆: 'elders0',
@@ -19,22 +19,19 @@ const parts = {
   廖孟珊: 'elders1',
   賴文欽: 'elders2',
   石添福: 'elders3',
-  洪凱浚: 'students1',
-  邵知芸: 'students3',
-  男人: 'elders2',
-  米米: 'heroine0',
-  張祐丞: 'students2',
-  林巧茵: 'heroine0',
-  吳采霖: 'heroine1',
+  洪凱浚: 'memory4',
+  邵知芸: 'memory5',
+  男人: 'memory6',
+  米米: 'memory0',
+  張祐丞: 'memory1',
+  林巧茵: 'memory2',
+  吳采霖: 'memory3',
 }
 function unpack(s, type = Uint16Array) {
   const b = Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
   return new type(b.buffer)
 }
-const template = Float32Array.from(
-  unpack(data.pos, Int16Array),
-  (v) => v / 4000,
-)
+const neutral = Float32Array.from(unpack(data.pos, Int16Array), (v) => v / 4000)
 const tri = Array.from(unpack(data.indices))
 const atlases = new Map()
 function sheet(name) {
@@ -47,7 +44,7 @@ function sheet(name) {
 export function warmFaces(opening) {
   for (const f of opening
     ? ['mother']
-    : ['heroine', 'pair', 'elders', 'students'])
+    : ['heroine', 'pair', 'elders', 'students', 'memory'])
     sheet(f)
 }
 
@@ -80,31 +77,40 @@ void main(){
  float diffuse=smoothstep(-.4,1.,dot(L,N));
  float rim=pow(1.-clamp(dot(N,v),0.,1.),3.);
  float gleam=pow(max(0.,dot(N,normalize(v+L))),33.);
- float brow=(1.-smoothstep(.014,.06,local.y));
+ float brow=1.-smoothstep(.018,.073,local.y);
  vec3 base=mix(b,b*vec3(.84,1.03,1.08),ghost);
- vec3 light=vec3(.28,.39,.45)+sun*.26;
- light+=vec3(1.,.79,.60)*(.22+.83*diffuse)*power/(.77+.33*s);
+ base=mix(base,vec3(.63,.47,.42),.87*smoothstep(.0,.42,-part.z));
+ base*=mix(vec3(1.06,.972,.94),vec3(.84,.99,1.),ghost);
+ vec3 light=vec3(.285,.34,.39)+sun*.245;
+ light+=vec3(1.,.79,.60)*(.23+.78*diffuse)*power/(.77+.33*s);
  light+=vec3(.4,.59,.7)*max(0.,dot(N,back))*(1.+storm);
  if(sun<0.)light*=vec3(.69,.90,1.03);
- vec3 col=base*light*(.56+.44*brow)+.045*gleam*power;
+ vec3 col=base*light*(.49+.51*brow)+.027*gleam*power;
  col+=rim*vec3(.07,.12,.16)*max(0.,N.y+.46);
+ col*=1.-.33*smoothstep(.052,.08,abs(local.x))-.32*smoothstep(.076,.115,-local.y);
+ col*=1.-.26*smoothstep(.12,.75,-part.z);
  if(part.z>.5){
    if(part.z<1.5){
      vec2 p=(local.xy-part.xy)*1000.-gaze;
      p.y*=.96;
      float r=length(p);
+     float fiber=.72+.25*sin(atan(p.y,p.x)*41.+r*.64)+.15*sin(atan(p.y,p.x)*78.);
+
      float iris=1.-smoothstep(5.65,6.09,r);
      float sparkle=1.-smoothstep(.16,.72,length(p-vec2(-1.54,1.68)));
      float pupil=1.-smoothstep(2.8,3.35,r);
      float ring=smoothstep(5.2,5.8,r);
      vec3 sclera=mix(vec3(.58,.50,.45),vec3(.71,.77,.71),ghost);
-     vec3 eye=mix(sclera,vec3(.163,.096,.057)*(1.-.8*pupil)*(1.-.63*ring),iris);
-     col=eye*light*(.42+.48*sin(st.y*3.14159))+.8*sparkle;
+     vec3 eye=mix(sclera,vec3(.216,.137,.081)*fiber*(1.-.88*pupil)*(1.-.63*ring),iris);
+     col=eye*light*(.23+.66*sin(st.y*2.83))+.74*sparkle;
    } else {
      float teeth=smoothstep(.02,.07,st.y)*(1.-smoothstep(.21,.28,st.y));
      col=mix(vec3(.049,.009,.012),vec3(.31,.257,.211),teeth*(1.-ghost))*light;
    }
  }
+ // Compress highlights while retaining detail on the window-facing cheek.
+ vec3 high=max(col-.62,vec3(0.));
+ col=min(col,vec3(.62))+high/(1.+2.75*high);
  gl_FragColor=vec4(mix(col,haze,1.-exp(-d*d*.0115)),1.);
 }`
 
@@ -112,6 +118,24 @@ void main(){
 // mouth interiors have their own surfaces behind the moving rims.
 export function expression(parent, name, kid, ghost) {
   const id = parts[name] || 'heroine0'
+  const template = neutral.slice()
+  const male = /岳|浚|勻|欽|福|男人|祐丞/.test(name)
+  const senior = /外婆|春綢|添福/.test(name)
+  const wide = /勻|米米|蓁|欽/.test(name)
+  // Sculpt the jaw, forehead and cheek volume while retaining eyelid topology.
+  for (let i = 0; i < template.length; i += 3) {
+    const y = template[i + 1],
+      cheek = tween(0.008, 0.067, -y)
+    template[i] *=
+      1 +
+      (male ? 0.036 : 0) +
+      cheek * (wide ? 0.096 : male ? 0.055 : ghost ? -0.049 : -0.026)
+    template[i + 1] *= kid ? (y < 0 ? 0.86 : 1.12) : senior ? 1.04 : 1
+    template[i + 2] +=
+      (kid ? 0.005 : senior ? -0.003 : 0) *
+      cheek *
+      (1 - tween(0.062, 0.105, -y))
+  }
   const atlas = sheet(id.slice(0, -1))
   const uv = Array.from(unpack(data.uv[id]), (v, i) =>
     i % 2 ? 1 - v / 65535 : v / 65535,
@@ -133,7 +157,11 @@ export function expression(parent, name, kid, ghost) {
         const dst = xyz.length / 3,
           src = row ? bot[i] : top[i]
         xyz.push(...template.slice(3 * src, 3 * src + 3))
-        feature.push(template[center], -0.0068, j === 2 ? 2 : 1)
+        feature.push(
+          (template[center] + template[bot[4] * 3]) / 2,
+          (template[center + 1] + template[bot[4] * 3 + 1]) / 2,
+          j === 2 ? 2 : 1,
+        )
         edges.push([dst * 3, src * 3])
         uv.push(i / (top.length - 1), row)
       }
@@ -142,6 +170,35 @@ export function expression(parent, name, kid, ghost) {
         indices.push(n - 2, n - 1, n, n, n - 1, n + 1)
       }
     }
+  }
+  // Turn the portrait around the jaw and behind the temples. Edge vertices
+  // inherit skin deformation with a gradual falloff under the hair.
+  const border = []
+  let ring = data.outline
+  for (const band of [0.25, 0.56, 0.83, 1]) {
+    const next = data.outline.map((i, j) => {
+      const k = i * 3,
+        x = template[k],
+        y = template[k + 1],
+        z = template[k + 2]
+      const crown = tween(0, 0.043, y)
+      const neck = tween(0.045, 0.1, -y)
+      const dst = xyz.length / 3
+      xyz.push(
+        x * (1 + 0.15 * Math.sin(Math.PI * band) - 0.23 * band * neck),
+        y + band * (0.053 * crown + 0.03 * neck),
+        z - band * (0.055 - 0.034 * crown + 0.028 * neck),
+      )
+      uv.push(uv[i * 2], uv[i * 2 + 1])
+      feature.push(0, 0, -band)
+      border.push([dst * 3, k, 1 - band])
+      return dst
+    })
+    for (let j = 0; j < next.length; j++) {
+      const a = (j + 1) % next.length
+      indices.push(ring[j], ring[a], next[j], next[j], ring[a], next[a])
+    }
+    ring = next
   }
   const geometry = new T.BufferGeometry()
   const pos = new T.Float32BufferAttribute(xyz, 3)
@@ -159,13 +216,15 @@ export function expression(parent, name, kid, ghost) {
       ...lights,
       photo: { value: atlas },
       gain: {
-        value: ghost
-          ? 2.33
-          : id === 'heroine1'
-            ? 1.67
-            : id === 'elders3'
-              ? 1.59
-              : 1.34,
+        value: id.startsWith('memory')
+          ? 1.03
+          : ghost
+            ? 2.33
+            : id === 'heroine1'
+              ? 1.67
+              : id === 'elders3'
+                ? 1.59
+                : 1.34,
       },
       gaze: { value: gaze },
       ghost: { value: +ghost },
@@ -173,7 +232,7 @@ export function expression(parent, name, kid, ghost) {
   })
   const mesh = new T.Mesh(geometry, material)
   parent.add(mesh)
-  if (kid) mesh.scale.set(1.02, 0.869, 1)
+  if (kid) mesh.scale.x = 1.02
   const low = new Set(lips[1]),
     high = new Set(lips[0])
   const weights = []
@@ -219,6 +278,10 @@ export function expression(parent, name, kid, ghost) {
       a[dst] = a[src]
       a[dst + 1] = a[src + 1]
       a[dst + 2] = a[src + 2] - 0.00009
+    }
+    for (const [dst, src, w] of border) {
+      for (let j = 0; j < 3; j++)
+        a[dst + j] = xyz[dst + j] + (a[src + j] - template[src + j]) * w
     }
     pos.needsUpdate = true
     geometry.computeVertexNormals()

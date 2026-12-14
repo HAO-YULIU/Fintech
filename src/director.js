@@ -263,8 +263,8 @@ export class Director {
           (focus.height < 0.8 && seated ? 0.266 : 0)
         q.from = [-0.36 * who, 0.03 + eyeHeight, stageZ + 1.08 - 0.1 * push]
         q.to = [0.29 * who, eyeHeight - 0.043, stageZ + 0.056]
-        q.span = 0.56 + drift * 0.022
-        q.aperture = 0.024
+        q.span = 0.52 + drift * 0.022
+        q.aperture = 0.019
       }
       for (const [i, a] of actors.entries()) {
         const side = count === 1 ? 0 : i === 0 ? 1 : i === 1 ? -1 : 0
@@ -283,6 +283,36 @@ export class Director {
           q.span = 1.16
           q.from = [0.146, 1.1, 0.92]
           q.to = [0.043, 0.876, stageZ]
+        }
+        if (action === 'talk' && count > 1 && q.span > 0.8 && i === 0) {
+          q.to[1] += 0.1
+          q.from[1] += 0.045
+        }
+        if (action === 'comfort' && set === 'store') {
+          if (i === 0) b.position.y = 0.43 * (1 - a.height)
+          q.from = [0.15, 1.12, 0.62]
+          q.to = [0, 0.956, -0.555]
+          q.span = 0.74
+        }
+        if (action === 'embrace') {
+          const inwards = tween(0.08, 2.36, sec)
+          const offset = [0, -1, 1, 0][i]
+          b.position.set(
+            offset * (0.362 - 0.115 * inwards),
+            i === 0 ? -0.365 : -0.19,
+            i === 0
+              ? -0.66
+              : i === 3
+                ? -0.15 - 0.1 * inwards
+                : -0.24 - 0.162 * inwards,
+          )
+          b.rotation.y = i === 0 ? 0 : pi + offset * 0.8
+          if (i === 0) for (const l of a.limbs) l.thigh.rotation.z = l.s * 0.06
+          q.from = [0.38 - 0.14 * push, 1.07, 1.07 - 0.125 * push]
+          q.to = [0, 0.572, -0.38]
+          q.span = 1.1 - 0.26 * inwards
+          q.key = [-0.52, 1.14, 0.06]
+          q.power = 0.77
         }
         if (action === 'ride') {
           q.from[1] += 0.016 * cos(sec * 5)
@@ -486,6 +516,15 @@ export class Director {
             q.span *= 1 - 0.8 * near
           }
           if (n === 146) q.fade = 0.014
+        }
+        // Hold focus at the eyes during close dialogue and subtle head turns.
+        if (
+          a === focus &&
+          ['talk', 'meal', 'ride', 'call'].includes(action) &&
+          q.span < 0.88
+        ) {
+          const eye = a.head.localToWorld(new T.Vector3(0, 0.03, 0.095))
+          q.at = eye.toArray()
         }
         a.shadow.position.x = b.position.x
         a.shadow.position.z = b.position.z

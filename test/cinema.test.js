@@ -81,3 +81,33 @@ test('every shot builds a 3D set and camera, animates and releases its geometry'
   assert.equal(director.take, null)
   assert.equal(director.shot, null)
 })
+
+test('children have distinct faces and articulated sleeves during the reunion', (t) => {
+  t.mock.method(T.TextureLoader.prototype, 'load', () => new T.Texture())
+  const director = new Director({ domElement: { width: 844, height: 390 } })
+  director.lens.render = () => {}
+  director.draw({ n: 478, t: 0, u: 0 })
+  const { actors } = director.take
+  assert.equal(actors.length, 4)
+  const faces = actors.map((actor) => {
+    let coordinates
+    actor.head.traverse((node) => {
+      if (node.geometry?.attributes.feature)
+        coordinates = node.geometry.attributes.uv.array
+    })
+    assert.ok(coordinates?.every(Number.isFinite))
+    return coordinates[0]
+  })
+  assert.equal(new Set(faces).size, 4)
+  const sleeve = actors[0].limbs[0].arm.children.find((o) => o.userData.move)
+  const pos = sleeve.geometry.attributes.position
+  const initial = pos.array.slice()
+  director.draw({ n: 479, t: 3, u: 0.5 })
+  assert.notDeepEqual(pos.array, initial)
+  for (const actor of actors)
+    actor.base.traverse((o) => {
+      if (o.isMesh)
+        assert.ok(o.geometry.attributes.position.array.every(Number.isFinite))
+    })
+  director.clear()
+})
